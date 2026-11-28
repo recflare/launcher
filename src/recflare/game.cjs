@@ -31,6 +31,45 @@ const TAR = path.join(SYSTEM, 'System32', 'tar.exe');
 const REG = path.join(SYSTEM, 'System32', 'reg.exe');
 
 const defaultDir = () => path.join(path.parse(os.homedir()).root, 'Games', 'RecFlare');
+
+// Judge an install folder before we write the game into it. 'block' = refuse, 'warn' = ask first,
+// 'ok' = fine. Keeps people from dumping the game into a drive root, Windows/Program Files, the
+// launcher's own data, or straight into Downloads/Desktop/Documents (which mixes the game files in
+// with their own). Also warns when the folder already has unrelated files in it.
+function pathCheck(dir) {
+  const raw = String(dir ?? '').trim();
+  if (!raw) return { level: 'block', reason: 'No folder was chosen.' };
+  const abs = path.resolve(raw);
+  const low = abs.toLowerCase().replace(/[\\/]+$/, '');
+  const root = path.parse(abs).root;
+  const suggestion = path.join(root || 'C:\\', 'Games', 'RecFlare');
+  const under = (base) => {
+    if (!base) return false;
+    const b = String(base).toLowerCase().replace(/[\\/]+$/, '');
+    return low === b || low.startsWith(b + '\\');
+  };
+  if (low === root.toLowerCase().replace(/[\\/]+$/, ''))
+    return { level: 'block', reason: `That is the root of a drive. Pick a subfolder like ${suggestion}.` };
+  if (under(SYSTEM)) return { level: 'block', reason: 'That is inside the Windows folder.' };
+  for (const pf of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramW6432])
+    if (under(pf))
+      return { level: 'block', reason: `Program Files needs admin rights and can block the patch. Pick a normal folder like ${suggestion}.` };
+  if (under(app.getPath('userData')))
+    return { level: 'block', reason: "That is the launcher's own data folder." };
+  const special = [];
+  for (const k of ['downloads', 'desktop', 'documents', 'home']) {
+    try { special.push(app.getPath(k)); } catch {}
+  }
+  const one = process.env.OneDrive || process.env.OneDriveConsumer || process.env.OneDriveCommercial;
+  if (one) for (const sub of ['Desktop', 'Documents', 'Downloads']) special.push(path.join(one, sub));
+  if (special.some((s) => low === String(s).toLowerCase().replace(/[\\/]+$/, '')))
+    return { level: 'warn', reason: `Installing straight into this folder mixes the game files in with your own. Use a subfolder like ${path.join(abs, 'RecFlare')}.` };
+  try {
+    if (fs.existsSync(abs) && fs.readdirSync(abs).length > 0 && !isInstall(abs))
+      return { level: 'warn', reason: 'That folder already has other files in it. Installing here puts RecFlare among them; an empty folder is safer.' };
+  } catch {}
+  return { level: 'ok', reason: '' };
+}
 const settingsFile = () => path.join(app.getPath('userData'), 'recflare-game.json');
 
 function readSettings() {
@@ -286,6 +325,35 @@ function register(handle) {
     writeSettings({ folder });
     return status();
   });
+
+  handle('gamePathCheck', (_e, dir) => pathCheck(dir));
+
+  handle('gameMove', (_e, dir) =>
+    job('move', async () => {
+      const from = readSettings().folder;
+      if (!from || !isInstall(from)) throw new Error('There is no RecFlare install to move.');
+      const to = path.resolve(String(dir ?? ''));
+      if (to.toLowerCase() === path.resolve(from).toLowerCase()) return status();
+      const check = pathCheck(to);
+      if (check.level === 'block') throw new Error(check.reason);
+      if (fs.existsSync(to) && fs.readdirSync(to).length > 0)
+        throw new Error('Pick an empty folder (or a new one) to move RecFlare into.');
+      progress('Moving RecFlare');
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      try {
+        await fs.promises.rename(from, to);
+      } catch (error) {
+        if (error.code !== 'EXDEV') throw error; // across drives: copy then delete the old copy
+        await fs.promises.cp(from, to, { recursive: true });
+        await fs.promises.rm(from, { recursive: true, force: true });
+      }
+      // Carry any Defender exclusion over to the new path so the patch isn't blocked after the move.
+      const fromLow = path.resolve(from).toLowerCase();
+      const av = (readSettings().avExcluded ?? []).map((x) => (x === fromLow ? to.toLowerCase() : x));
+      writeSettings({ folder: to, avExcluded: av });
+      return status();
+    }),
+  );
 
   handle('gameInstall', (_e, { folder, source, username } = {}) =>
     job('install', async () => {

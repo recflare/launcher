@@ -432,6 +432,43 @@
     document.body.append(backdrop);
     return { card, close: () => backdrop.remove() };
   }
+  function confirmBox(title, lead, okText, okIcon = 'check') {
+    return new Promise((resolve) => {
+      const ok = el('button', 'btn primary', icon(okIcon), okText);
+      const cancel = el('button', 'btn ghost', 'Cancel');
+      const m = modal(title, lead, el('div', 'btn-row', ok, cancel));
+      ok.addEventListener('click', () => (m.close(), resolve(true)));
+      cancel.addEventListener('click', () => (m.close(), resolve(false)));
+    });
+  }
+  // Pick what to do with a chosen empty folder when RecFlare is already installed elsewhere.
+  // Resolves to 'move', 'fresh', or null (cancelled).
+  function chooseMoveOrFresh(oldFolder, newFolder) {
+    return new Promise((resolve) => {
+      const move = el('button', 'btn primary', icon('folder-open'), 'Move my install here');
+      const fresh = el('button', 'btn outline', icon('download'), 'Fresh install here');
+      const cancel = el('button', 'btn ghost', 'Cancel');
+      const m = modal(
+        'You already have RecFlare',
+        `It's installed at ${oldFolder}. What should happen with ${newFolder}?`,
+        el('div', 'btn-row', move, fresh, cancel),
+      );
+      const done = (v) => (m.close(), resolve(v));
+      move.addEventListener('click', () => done('move'));
+      fresh.addEventListener('click', () => done('fresh'));
+      cancel.addEventListener('click', () => done(null));
+    });
+  }
+  // Check a folder's path with the backend; returns true when it's safe to use (asks first on 'warn').
+  async function okFolder(dir) {
+    const check = await call('RecFlareLauncher.gamePathCheck', dir);
+    if (check.level === 'block') {
+      toast(check.reason, 'circle-alert');
+      return false;
+    }
+    if (check.level === 'warn') return confirmBox('Risky folder', `${check.reason} Use it anyway?`, 'Use it', 'folder-open');
+    return true;
+  }
   function switchRow(title, sub, checked, ...extra) {
     const box = el('input', 'switch');
     box.type = 'checkbox';
@@ -576,14 +613,15 @@
     }
   }
 
-  async function realInstall() {
-    let folder = D.game.folder || (await call('RecFlareLauncher.gameDefaultFolder'));
+  async function realInstall(startFolder) {
+    let folder = startFolder || D.game.folder || (await call('RecFlareLauncher.gameDefaultFolder'));
     const where = el('div', 'row-sub path', folder);
     const change = el('button', 'btn outline sm', icon('folder-open'), 'Change');
     change.type = 'button';
     change.addEventListener('click', async () => {
       const dir = await pickFolder('Install RecFlare to');
-      if (dir) where.textContent = folder = dir;
+      if (!dir || !(await okFolder(dir))) return;
+      where.textContent = folder = dir;
     });
     const steam = switchRow(
       'I have Rec Room in my Steam library',
@@ -626,17 +664,39 @@
     $('game-update').addEventListener('click', () => updatePatch());
     setInterval(() => void checkPatch(), 30 * 60 * 1000);
     $('change-folder').addEventListener('click', async () => {
-      const dir = await pickFolder('Folder with RecFlare in it');
+      const dir = await pickFolder(D.game.installed ? 'Move RecFlare here, or pick a folder that already has it' : 'Folder with RecFlare in it');
       if (!dir) return;
+      // If that folder already has RecFlare, just point at it.
       try {
         await call('RecFlareLauncher.gameAdopt', dir);
         toast('Using RecFlare from that folder.', 'check');
+        void refreshGame();
+        return;
       } catch {
-        D.game.folder = dir;
-        renderGame();
-        toast('No RecFlare in that folder yet. Install will put it there.', 'folder-open');
       }
-      void refreshGame();
+      // No RecFlare there yet. Make sure the path is sane first.
+      if (!(await okFolder(dir))) return;
+      if (D.game.installed) {
+        // Already installed elsewhere: move it here, or start a fresh install here.
+        const choice = await chooseMoveOrFresh(D.game.folder, dir);
+        if (choice === 'move') {
+          show('play');
+          try {
+            await call('RecFlareLauncher.gameMove', dir);
+            toast('RecFlare moved to the new folder.', 'check');
+          } catch {
+          }
+          void refreshGame();
+        } else if (choice === 'fresh') {
+          void realInstall(dir);
+        }
+        return;
+      }
+      // Nothing installed yet: offer to install into the chosen folder now.
+      D.game.folder = dir;
+      renderGame();
+      if (await confirmBox('Install here?', `No RecFlare in ${dir} yet. Install it now?`, 'Install', 'download'))
+        void realInstall(dir);
     });
     $('verify').addEventListener('click', async () => {
       show('play');
