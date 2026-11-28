@@ -8,7 +8,7 @@ const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { isIntegrated } = require('../platform/installation.cjs');
 
-const REPO = 'ScyteScripts/recflare-launcher';
+const REPO = 'recflare/launcher';
 const SETUP = 'RecFlareLauncher-Setup.exe';
 
 function currentVersion() {

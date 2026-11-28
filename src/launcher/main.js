@@ -63,7 +63,10 @@ const save_pending_check_for_recroom_updates_command_info_file_store_1 = require
     _1.__.PatchKitLauncher2.exportApiFunc(uninstall_unity_editor_1.uninstallUnityEditor);
     _1.__.PatchKitLauncher2.exportApiFunc(get_disk_space_for_path_1.getDiskSpaceForPath);
     _1.__.checkAssertion(_1.__.PatchKitLauncher2.CONFIG.value !== undefined);
-    if (!process.env.STUDIO_LAUNCHER_PORTABLE_ROOT) {
+    // Register in HKCU even when portable. Rec Room Studio's editor locates this launcher by reading
+    // the exe_file_path value under HKCU\Software\Rec Room Inc.\Rec Room Studio Launcher; without it the
+    // editor throws "Rec Room Studio launcher not found" and skips its in-editor template update check.
+    {
     try {
         const winRegHandle = await (0, create_winreg_handle_1.createWinRegHandle)();
         try {
@@ -163,7 +166,8 @@ const save_pending_check_for_recroom_updates_command_info_file_store_1 = require
         catch (_f) {
         }
     }
-    if (!process.env.STUDIO_LAUNCHER_PORTABLE_ROOT) setInterval(async () => await (0, update_win_reg_app_branches_info_1.updateWinRegAppBranchesInfo)(), 5000);
+    // Keep the branch info current in portable mode too, so the editor's update check can see installed versions.
+    setInterval(async () => await (0, update_win_reg_app_branches_info_1.updateWinRegAppBranchesInfo)(), 5000);
 })().catch();
 exports.default = {};
 //# sourceMappingURL=main.js.map
