@@ -756,19 +756,21 @@
     }
     about.textContent = launcherUpdate.canSelfUpdate
       ? `Version ${launcherUpdate.latest} is ready to install.`
-      : `Version ${launcherUpdate.latest} is out. Download it from the releases page.`;
+      : `Version ${launcherUpdate.latest} is out. Click Update to download and run the installer.`;
     $('launcher-update-text').textContent = `Update to ${launcherUpdate.latest}`;
     $('launcher-update').hidden = false;
     if (!manual) toast(`Launcher ${launcherUpdate.latest} is ready.`, 'download');
   }
   async function installLauncherUpdate() {
     if (!launcherUpdate?.available) return;
-    if (!launcherUpdate.canSelfUpdate) return api.openExternal(launcherUpdate.url);
-    const yes = el('button', 'btn primary', icon('download'), 'Update and restart');
+    const self = launcherUpdate.canSelfUpdate;
+    const yes = el('button', 'btn primary', icon('download'), self ? 'Update and restart' : 'Download and run installer');
     const no = el('button', 'btn ghost', 'Later');
     const m = modal(
       `Update to ${launcherUpdate.latest}?`,
-      'The launcher downloads the update, checks it, installs it and opens again. Your settings, game, Studio and projects stay.',
+      self
+        ? 'The launcher downloads the update, checks it, installs it and opens again. Your settings, game, Studio and projects stay.'
+        : 'The launcher downloads the update, checks it, and runs the installer. Finish the installer to get a launcher that updates itself from then on.',
       el('div', 'btn-row', yes, no),
     );
     no.addEventListener('click', m.close);

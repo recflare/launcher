@@ -68,7 +68,6 @@ function register(handle) {
 
   handle('launcherInstallUpdate', async () => {
     if (busy) throw new Error('The update is already downloading.');
-    if (!canSelfUpdate()) throw new Error('This copy of the launcher is not installed, so it cannot update itself.');
     busy = true;
     try {
       const latest = await latestRelease();
@@ -102,7 +101,12 @@ function register(handle) {
 
       const exe = app.getPath('exe');
       const cmd = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
-      const line = `start "" /wait "${file}" /S /D=${installDir()} & start "" "${exe}"`;
+      // An installed copy upgrades itself in place silently and reopens. A portable or dev copy has no
+      // install to upgrade, so just run the setup normally; the installer sets up a proper, self-updating
+      // install, and this copy steps aside so its files are not locked.
+      const line = canSelfUpdate()
+        ? `start "" /wait "${file}" /S /D=${installDir()} & start "" "${exe}"`
+        : `start "" "${file}"`;
       spawn(cmd, ['/d', '/s', '/c', line], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
       setTimeout(() => app.quit(), 500);
     } finally {
