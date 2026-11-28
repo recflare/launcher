@@ -6,6 +6,11 @@ app.setName('RecFlare Launcher');
 // Smooth wheel scrolling stays; only the rubber-band bounce at the ends is turned off.
 app.commandLine.appendSwitch('disable-features', 'ElasticOverscroll,OverscrollHistoryNavigation');
 app.setPath('userData', existingUserData);
+// One launcher at a time. Without this, a second launch starts a whole second engine that fights
+// the first over the same userData cache ("Unable to move the cache: Access is denied"), and then
+// neither window shows. The running copy hears the new arguments through its 'second-instance'
+// handler; this copy exits now, before it touches the cache or the engine.
+if (!app.requestSingleInstanceLock()) app.exit(0);
 const fs = require('fs');
 const path = require('path');
 require('./network.cjs').attach(require('electron'));

@@ -47,7 +47,7 @@ npm test
 3. Publish a release tagged with the version, with both files attached:
 
 ```powershell
-gh release create v0.2.1 "dist/RecFlareLauncher-Setup.exe" "dist/RecFlareLauncher-Setup.exe.sha256" --repo ScyteScripts/recflare-launcher --title "RecFlare Launcher 0.2.1" --notes "What changed"
+gh release create v0.2.1 "dist/RecFlareLauncher-Setup.exe" "dist/RecFlareLauncher-Setup.exe.sha256" --repo recflare/launcher --title "RecFlare Launcher 0.2.1" --notes "What changed"
 ```
 
 Installed launchers find the release, check the setup against its SHA-256, install it and start again.
