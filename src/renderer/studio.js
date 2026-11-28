@@ -26,6 +26,7 @@
     lastProject: undefined,
     busy: false,
     stepKey: '',
+    autoAdopted: false,
   };
 
   const isError = (e, name) => e?.type === PK + name || e?.type === RS + name;
@@ -202,6 +203,19 @@
   async function installPathStep() {
     if (st.oldTemplate === undefined)
       st.oldTemplate = await call('RecFlareLauncher.findOldStudioTemplate').catch(() => null);
+    // A fresh launcher install has no registered Studio even when the person already has one on disk
+    // (installed by the old launcher), so the tab would wrongly say "not installed". If a valid
+    // existing Studio is found and nothing is registered, adopt it once automatically — nothing is
+    // downloaded again. Falls through to the manual "Use this Studio / Install" choice if adopt fails.
+    if (st.oldTemplate && !st.autoAdopted) {
+      st.autoAdopted = true;
+      try {
+        await adoptTemplate(st.oldTemplate);
+        RF.toast('Using your existing RecFlare Studio.', 'check');
+        return;
+      } catch {
+      }
+    }
     if (st.installPath === undefined) {
       try {
         const info = await call(PK + 'fetchAppBranchInfo', ids());
