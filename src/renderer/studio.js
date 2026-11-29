@@ -406,10 +406,12 @@
     try {
       const id = await timeout(call(RS + 'fetchRecRoomStudioTemplateUnityEditorId', ids()), 15000);
       st.editor = { id, checking: true };
+      // Unity Hub's `editors --installed` CLI can take 15-30s on a cold Hub, so give these room
+      // (the backend query itself times out at 30s) or the check falsely reports "took too long".
       const [installed, broken, hubPath] = await Promise.all([
-        timeout(call(RS + 'fetchIsUnityEditorInstalled', { unityEditorId: id }), 15000),
-        timeout(call(RS + 'fetchIsUnityEditorInstallBroken', { unityEditorId: id }), 15000),
-        timeout(call(RS + 'fetchCurrentUnityHubInstallPath', {}), 15000),
+        timeout(call(RS + 'fetchIsUnityEditorInstalled', { unityEditorId: id }), 40000),
+        timeout(call(RS + 'fetchIsUnityEditorInstallBroken', { unityEditorId: id }), 40000),
+        timeout(call(RS + 'fetchCurrentUnityHubInstallPath', {}), 40000),
       ]);
       const uninstaller = await call(RS + 'fetchUnityUninstallerLocation', { unityEditorId: id }).catch(
         () => undefined,

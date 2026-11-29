@@ -18,7 +18,7 @@ exports.fetchUnityEditorExePath = _1.__.declareManagedFunc()
     if (unityHubExePath === undefined) {
         throw new _1._.UnityHubIsNotInstalled();
     }
-    const unityHubExeInvokeResult = await unity.query(_1.__.$childprocess.spawn, unityHubExePath, unity.hubArgs(['editors', '--installed']));
+    const unityHubExeInvokeResult = await unity.query(_1.__.$childprocess.spawn, unityHubExePath, unity.hubArgs(['editors', '--installed']), 30000);
     const match = unityHubExeInvokeResult.split(/\r?\n/)
         .map(line => /^\s*([^\s,]+)(?:\s+\([^)]*\))?\s*,?\s+installed at\s+(.+)$/.exec(line))
         .find(row => row && row[1] === unityEditorId.version);
