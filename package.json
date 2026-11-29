@@ -1,7 +1,7 @@
 {
   "name": "recflare-launcher",
   "productName": "RecFlare Launcher",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "private": true,
   "description": "RecFlare Launcher: play RecFlare and build with RecFlare Studio.",
   "license": "MIT",
