@@ -100,15 +100,38 @@ function register(handle) {
       send({ downloading: false, installing: true });
 
       const exe = app.getPath('exe');
-      const cmd = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
-      // An installed copy upgrades itself in place silently and reopens. A portable or dev copy has no
-      // install to upgrade, so just run the setup normally; the installer sets up a proper, self-updating
-      // install, and this copy steps aside so its files are not locked.
-      const line = canSelfUpdate()
-        ? `start "" /wait "${file}" /S /D=${installDir()} & start "" "${exe}"`
-        : `start "" "${file}"`;
-      spawn(cmd, ['/d', '/s', '/c', line], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
-      setTimeout(() => app.quit(), 500);
+      const system = process.env.SystemRoot || 'C:\\Windows';
+      if (canSelfUpdate()) {
+        // An installed copy upgrades itself in place. The silent installer refuses to run while the
+        // launcher or its updater is still running (and would abort), and the single-instance lock
+        // means a relaunch fired too early just exits again — so nothing reopens. Hand it to a detached
+        // PowerShell helper that first stops the updater and waits for THIS process to fully exit, then
+        // runs the setup silently and opens the new launcher.
+        const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+        const ps = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+        const script = [
+          `try{Stop-Process -Name 'RecFlare.Updater' -Force -ErrorAction SilentlyContinue}catch{}`,
+          `try{Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction Stop}catch{}`,
+          `Start-Process -FilePath ${q(file)} -ArgumentList '/S',${q('/D=' + installDir())} -Wait`,
+          `Start-Process -FilePath ${q(exe)}`,
+        ].join('; ');
+        spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        }).unref();
+      } else {
+        // A portable or dev copy has no install to upgrade, so just run the setup normally; it sets up a
+        // proper, self-updating install and relaunches itself, and this copy steps aside.
+        const cmd = path.join(system, 'System32', 'cmd.exe');
+        spawn(cmd, ['/d', '/s', '/c', `start "" "${file}"`], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+          windowsVerbatimArguments: true,
+        }).unref();
+      }
+      setTimeout(() => app.quit(), 200);
     } finally {
       busy = false;
     }
