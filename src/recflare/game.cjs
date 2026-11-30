@@ -247,8 +247,16 @@ async function fromSteam(dir, username) {
   if (username) args.push('-username', username);
   else args.push('-qr');
   progress('Downloading from Steam: finish signing in in the window that opened');
+  // DepotDownloader is a console app that must show a window: it prints the QR code and,
+  // in username mode, prompts for the password and Steam Guard code on its own stdin.
+  // Spawned with no console (stdio 'ignore') it ran invisibly and the user could never
+  // complete sign-in, so launch it through `start "" /wait`, which gives it a real
+  // console window; with /wait, cmd's exit code is DepotDownloader's own.
   await new Promise((resolve, reject) => {
-    const child = spawn(exe, args, { cwd: tools, detached: true, windowsHide: false, stdio: 'ignore' });
+    const child = spawn('cmd.exe', ['/c', 'start', '', '/wait', exe, ...args], {
+      cwd: tools,
+      windowsHide: false,
+    });
     task.child = child;
     child.on('error', reject);
     child.on('exit', (code) =>
