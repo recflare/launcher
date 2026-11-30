@@ -652,7 +652,11 @@
           username: user.value,
         });
         toast('RecFlare is installed.', 'check');
-      } catch {
+      } catch (err) {
+        // Don't swallow: a thrown install (e.g. "Something is already running", or a
+        // failure that rejects before any game:progress event) must tell the user why
+        // instead of looking like nothing happened.
+        toast(err?.message || 'Install failed. See the launcher log.', 'circle-alert');
       }
     });
   }
