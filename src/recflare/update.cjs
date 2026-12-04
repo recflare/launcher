@@ -109,11 +109,24 @@ function register(handle) {
         // runs the setup silently and opens the new launcher.
         const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
         const ps = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+        const log = path.join(app.getPath('userData'), 'update-helper.log');
         const script = [
+          `$ErrorActionPreference='Continue'`,
+          `function L($m){try{Add-Content -LiteralPath ${q(log)} -Value ("[{0}] {1}" -f (Get-Date -Format o),$m)}catch{}}`,
+          `L 'helper start'`,
           `try{Stop-Process -Name 'RecFlare.Updater' -Force -ErrorAction SilentlyContinue}catch{}`,
-          `try{Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction Stop}catch{}`,
-          `Start-Process -FilePath ${q(file)} -ArgumentList '/S',${q('/D=' + installDir())} -Wait`,
+          `try{Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction Stop}catch{L ('launcher pid still running: '+$_)}`,
+          // A lingering launcher process keeps app.asar locked (so the silent install can't
+          // replace it) AND holds the single-instance lock (so the relaunched copy just exits
+          // again) — the two ways an update looks like it "did nothing / never reopened".
+          // Waiting on the main pid alone missed helper/zombie processes, so force every
+          // launcher process gone before installing.
+          `try{Get-Process -Name 'RecFlare Launcher' -ErrorAction SilentlyContinue|Stop-Process -Force -ErrorAction SilentlyContinue}catch{}`,
+          `Start-Sleep -Milliseconds 500`,
+          `$p=Start-Process -FilePath ${q(file)} -ArgumentList '/S',${q('/D=' + installDir())} -Wait -PassThru`,
+          `L ('installer exit '+$p.ExitCode)`,
           `Start-Process -FilePath ${q(exe)}`,
+          `L 'relaunched'`,
         ].join('; ');
         spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
           detached: true,
