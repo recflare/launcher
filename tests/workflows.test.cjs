@@ -35,6 +35,29 @@ test('template guards select the exact approved release and continue rejecting c
  assert.throws(()=>f.policy.validateTemplate(source,171),/package changed/);
 });
 
+test('a hosted release newer than the pinned list is checked against its distribution summary',async t=>{
+ const f=policy(t),source=path.join(f.dir,'template');fs.mkdirSync(path.join(source,'Packages'),{recursive:true});
+ fs.writeFileSync(path.join(source,'Packages/sdk.tgz'),'new-sdk');
+ // Known xxHash32 vectors (seed 0 and the PatchKit seed 42), matching Python's xxhash.
+ assert.equal(f.policy.xxhash32(Buffer.from('abc'),0),'32d153ff');
+ assert.equal(f.policy.xxhash32(Buffer.from('hello world, this is longer than sixteen bytes'),42),'cebd6d6e');
+ const requests=[];let files=[{path:'RecRoomStudio/ProjectTemplate/Packages/sdk.tgz',hash:f.policy.xxhash32(Buffer.from('new-sdk'),42),size:7}];
+ const fetch=async url=>{requests.push(url);return {ok:true,status:200,json:async()=>({files})};};
+ const hosted=load('src/policy.cjs',{},{process:{resourcesPath:f.resources,env:{LOCALAPPDATA:f.dir,RECROOM_STUDIO_PATCH_CONFIG:f.profile}},fetch,AbortSignal});
+ await hosted.validateTemplate(source,172,f.app);
+ assert.deepEqual(requests,['https://studio.recflare.net/1/apps/fixture-app/versions/172/content_summary']);
+ // Changed after install, missing from the summary, another app, or no distribution: refused.
+ fs.writeFileSync(path.join(source,'Packages/sdk.tgz'),'changed-sdk');
+ await assert.rejects(hosted.validateTemplate(source,172,f.app),/package changed/);
+ files=[];fs.writeFileSync(path.join(source,'Packages/sdk.tgz'),'new-sdk');
+ await assert.rejects(hosted.validateTemplate(source,172,f.app),/package changed/);
+ await assert.rejects(hosted.validateTemplate(source,172,'other-app'),/not from the RecFlare distribution/);
+ const offline=load('src/policy.cjs',{},{process:{resourcesPath:f.resources,env:{LOCALAPPDATA:f.dir,RECROOM_STUDIO_PATCH_CONFIG:f.profile}},fetch:async()=>({ok:false,status:404}),AbortSignal});
+ await assert.rejects(offline.validateTemplate(source,172,f.app),/Could not check/);
+ // Pinned and older versions keep the built-in hashes and never ask the network.
+ assert.throws(()=>offline.validateTemplate(source,171),/package changed/);
+});
+
 test('installed-template mode requires a matching installed version and does not intercept downloads',t=>{
  const f=policy(t);fs.writeFileSync(f.profile,'[Launcher]\nUseInstalledTemplate=1\n');
  const appRoot=path.join(f.dir,'Apps/Rec Room Studio');fs.mkdirSync(appRoot,{recursive:true});
@@ -42,6 +65,9 @@ test('installed-template mode requires a matching installed version and does not
  assert.equal(JSON.parse(f.policy.installedResource('1/apps/'+f.app+'/versions/latest/id')).id,171);
  assert.equal(f.policy.installedResource('1/apps/'+f.app+'/versions/171/content_urls'),undefined);
  fs.writeFileSync(path.join(appRoot,'app_data.json'),JSON.stringify({is_installed:true,installed_version_id:999}));
+ // A newer hosted release is accepted here; its files are checked when a project is created.
+ assert.equal(JSON.parse(f.policy.installedResource('1/apps/'+f.app+'/versions/latest/id')).id,999);
+ fs.writeFileSync(path.join(appRoot,'app_data.json'),JSON.stringify({is_installed:true,installed_version_id:100}));
  assert.throws(()=>f.policy.installedResource('1/apps/'+f.app),/version/);
 });
 
