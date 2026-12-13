@@ -37,3 +37,21 @@ function child(output='', code=0) {
   return process;
 }
 module.exports={root,framework,load,child};
+
+/** Hold a project's Temp/UnityLockfile the way an open Unity does. Resolves once it is held. */
+module.exports.holdUnityLock = (t, project) => {
+  const file = path.join(project, 'Temp', 'UnityLockfile').replace(/'/g, "''");
+  const child = require('node:child_process').spawn('powershell.exe', ['-NoProfile', '-Command',
+    `$f=[IO.File]::Open('${file}','OpenOrCreate','ReadWrite','None');'held';Start-Sleep 60`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  // killed, as in a Unity crash: the lock goes, the file stays
+  const release = () => new Promise((done) => {
+    if (child.exitCode !== null || child.signalCode !== null) return done();
+    child.once('exit', done);
+    child.kill();
+  });
+  t.after(release);
+  return new Promise((held, failed) => {
+    child.stdout.once('data', () => held(release));
+    child.once('exit', () => failed(new Error('could not hold the lock')));
+  });
+};

@@ -13,7 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { folderName, serverSettings, unwrap } = require('./patches.cjs');
-const { repairText } = require('../platform/routing-repair.cjs');
+const { isProjectOpen, repairText } = require('../platform/routing-repair.cjs');
 
 const INI = path.join('ProjectSettings', 'RecRoomStudioPatch.ini');
 /** In a project: which template it belongs to. Routing repair leaves a marked project alone. */
@@ -108,7 +108,7 @@ function store(root) {
     if (!path.isAbsolute(String(project ?? '')) || !fs.existsSync(path.join(project, 'ProjectSettings')))
       throw new Error('That folder is not a Studio project any more.');
     const free = () => {
-      if (fs.existsSync(path.join(project, 'Temp', 'UnityLockfile'))) throw new Error('Close the project in Unity first.');
+      if (isProjectOpen(project)) throw new Error('Close the project in Unity first.');
     };
     const file = path.join(project, INI);
     const now = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';

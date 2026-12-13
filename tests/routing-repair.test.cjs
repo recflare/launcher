@@ -62,7 +62,7 @@ test('an open project is skipped and reported without blocking global routing re
   const dir=fixture(t), project=path.join(dir,'project');
   fs.mkdirSync(path.join(project,'ProjectSettings/Packages/com.recroom.studio'),{recursive:true});
   fs.writeFileSync(path.join(project,'ProjectSettings/Packages/com.recroom.studio/BranchId.txt'),'branch');
-  fs.mkdirSync(path.join(project,'Temp'));fs.writeFileSync(path.join(project,'Temp/UnityLockfile'),'');
+  fs.mkdirSync(path.join(project,'Temp'));const release=await require('./harness.cjs').holdUnityLock(t,project);
   const projectIni=path.join(project,'ProjectSettings/RecRoomStudioPatch.ini');fs.writeFileSync(projectIni,broken);
   const profile=path.join(dir,'custom.ini');fs.writeFileSync(profile,broken);
   const warnings=[];
@@ -72,6 +72,7 @@ test('an open project is skipped and reported without blocking global routing re
   assert.equal(fs.readFileSync(projectIni,'utf8'),broken);
   const report=JSON.parse(fs.readFileSync(path.join(dir,'state/logs/routing-repair.json'),'utf8'));
   assert.equal(report.completed,true);assert.equal(report.warnings[0].code,'PROJECT_OPEN');
+  await release();
 });
 test('inaccessible search folders are reported while accessible projects remain discoverable',async t=>{
   const dir=fixture(t), good=path.join(dir,'good'), bad=path.join(dir,'bad');

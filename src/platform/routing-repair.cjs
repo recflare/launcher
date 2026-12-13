@@ -78,13 +78,21 @@ function repairFiles(files, {developmentOnly = false} = {}) {
   }
   return plans.map(p => p.file);
 }
+// Unity holds Temp/UnityLockfile exclusively while the project is open, and leaves it behind when it
+// crashes: only a file that cannot be opened means an open project.
+function isProjectOpen(project) {
+  try {
+    fs.closeSync(fs.openSync(path.join(project, 'Temp', 'UnityLockfile'), 'r'));
+    return false;
+  } catch (error) {return error.code !== 'ENOENT';}
+}
 function projectConfig(project) {
   if (typeof project !== 'string' || !path.isAbsolute(project)) return undefined;
   if (['projecttemplate','projecttemplates'].includes(path.basename(project).toLowerCase())) return undefined;
   if (!fs.existsSync(path.join(project, 'ProjectSettings'))) return undefined;
   // made from someone's own Studio template: its server is on purpose (src/recflare/templates.cjs)
   if (fs.existsSync(path.join(project, 'ProjectSettings/Packages/com.recroom.studio/LauncherTemplate.json'))) return undefined;
-  if (fs.existsSync(path.join(project, 'Temp/UnityLockfile')))
+  if (isProjectOpen(project))
     throw Object.assign(new Error('Close Unity before repairing Studio routing.'), {code:'PROJECT_OPEN'});
   return path.join(project, 'ProjectSettings/RecRoomStudioPatch.ini');
 }
@@ -197,5 +205,5 @@ async function repairInstalledDevelopmentTemplates({registeredApps, startRepair}
     }
   }
 }
-module.exports = {windowsProjects, repairText, repairFiles, repairLauncherRouting, removeDevelopmentTemplate, completeTemplateReinstall,
+module.exports = {isProjectOpen, windowsProjects, repairText, repairFiles, repairLauncherRouting, removeDevelopmentTemplate, completeTemplateReinstall,
   needsDevelopmentTemplateReinstall, repairDevelopmentProfiles, repairDevelopmentProject, repairInstalledDevelopmentTemplates, STUDIO_APP_ID};

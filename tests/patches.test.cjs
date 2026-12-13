@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const patches = require('../src/recflare/patches.cjs');
 const { store, setServer, MARK } = require('../src/recflare/templates.cjs');
+const { holdUnityLock } = require('./harness.cjs');
 const { repairDevelopmentProject } = require('../src/platform/routing-repair.cjs');
 
 const put = (root, files) => {
@@ -200,9 +201,11 @@ test('templates: a project follows the one it is given and can come back to RecF
   templates.attach(mine, id);
   assert.match(read(mine, INI), /^ServerUrl=http:\/\/localhost:9000$/m);
   put(path.join(mine, 'Temp'), { UnityLockfile: '' });
+  const release = await holdUnityLock(t, mine);
   templates.attach(mine, id);
   assert.throws(() => templates.attach(mine, null), /Close the project/, 'an open project is never switched');
-  fs.rmSync(path.join(mine, 'Temp'), { recursive: true });
+  await release();
+  assert.ok(fs.existsSync(path.join(mine, 'Temp', 'UnityLockfile')), 'left behind, as after a Unity crash');
   templates.remove(id);
   assert.equal(templates.of(mine).name, 'Dev', 'the project outlives its template');
   templates.attach(mine, null);
