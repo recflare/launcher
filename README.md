@@ -65,7 +65,7 @@ Installed launchers find the release, check the setup against its SHA-256, insta
 
 ## Credits
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Icons: [Lucide](https://lucide.dev) (ISC). Fonts: Bricolage Grotesque and Figtree (SIL Open Font License).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Icons: [Lucide](https://lucide.dev) (ISC). Font: Inter (SIL Open Font License).
 
 ## License
 

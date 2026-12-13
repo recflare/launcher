@@ -199,6 +199,10 @@ test('templates: a project follows the one it is given and can come back to RecF
   assert.equal(templates.of(mine), null);
   templates.attach(mine, id);
   assert.match(read(mine, INI), /^ServerUrl=http:\/\/localhost:9000$/m);
+  put(path.join(mine, 'Temp'), { UnityLockfile: '' });
+  templates.attach(mine, id);
+  assert.throws(() => templates.attach(mine, null), /Close the project/, 'an open project is never switched');
+  fs.rmSync(path.join(mine, 'Temp'), { recursive: true });
   templates.remove(id);
   assert.equal(templates.of(mine).name, 'Dev', 'the project outlives its template');
   templates.attach(mine, null);

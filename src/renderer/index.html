@@ -23,7 +23,7 @@
           </div>
           <nav class="dock-nav" aria-label="Pages">
             <button class="dock-link" data-view="play" aria-current="page">
-              <span data-icon="gamepad-2"></span>RecFlare
+              <span data-icon="gamepad-2"></span>Play
             </button>
             <button class="dock-link" data-view="studio"><span data-icon="box"></span>Studio</button>
           </nav>
@@ -85,10 +85,7 @@
             <div class="hero hero-play">
               <span class="photo-credit" id="photo-credit"></span>
               <div class="hero-body">
-                <h1 class="flare-logo">
-                  <span class="flare-mark" aria-hidden="true"></span>
-                  <span class="flare-word">RecFlare</span>
-                </h1>
+                <h1 class="flare-logo"><img src="img/recflare-logo.png" alt="RecFlare" /></h1>
                 <p class="lead" id="game-line"></p>
                 <label class="patch-pick" id="patch-pick" hidden>
                   <span>Patch</span>
@@ -136,6 +133,11 @@
               <div class="carousel-dots" id="featured-dots"></div>
             </section>
 
+            <section class="block" id="favorites-block" hidden>
+              <div class="block-head"><h2>Your favorites</h2></div>
+              <ul class="rooms" id="favorites"></ul>
+            </section>
+
             <section class="block">
               <div class="block-head">
                 <h2>Hot right now</h2>
@@ -144,11 +146,6 @@
                 </button>
               </div>
               <ul class="rooms" id="rooms"></ul>
-            </section>
-
-            <section class="block" id="favorites-block" hidden>
-              <div class="block-head"><h2>Your favorites</h2></div>
-              <ul class="rooms" id="favorites"></ul>
             </section>
 
             <section class="block" id="cheered-block" hidden>
@@ -163,6 +160,10 @@
               <div class="hero-body">
                 <img class="studio-logo" src="img/studio-logo.png" alt="RecFlare Studio" />
                 <p class="lead">Build rooms and avatar items in Unity, then upload them to RecFlare.</p>
+                <label class="patch-pick" id="template-pick" hidden>
+                  <span>Template</span>
+                  <select class="input" id="template-select"></select>
+                </label>
                 <div class="btn-row">
                   <button class="btn primary lg" id="studio-new">
                     <span data-icon="plus"></span>New project
@@ -197,11 +198,16 @@
           <section class="view" id="view-settings" data-title="Settings">
             <div class="page-head">
               <h1 class="display sm">Settings</h1>
-              <p class="muted">How the launcher starts RecFlare, and where it lives.</p>
+            </div>
+            <div class="segments" role="tablist" aria-label="Settings">
+              <button role="tab" data-pane="general" aria-selected="true">General</button>
+              <button role="tab" data-pane="servers" aria-selected="false">Patches</button>
+              <button role="tab" data-pane="repair" aria-selected="false">Repair</button>
+              <button role="tab" data-pane="about" aria-selected="false">About</button>
             </div>
 
-            <div class="panel">
-              <h2>RecFlare</h2>
+            <div class="panel" data-in="general">
+              <h2>Game</h2>
               <div class="row">
                 <div>
                   <div class="row-title">Install folder</div>
@@ -214,14 +220,14 @@
               <label class="row">
                 <div>
                   <div class="row-title">Minimize the launcher when the game starts</div>
-                  <div class="row-sub">It drops to the taskbar while you play.</div>
+                  <div class="row-sub">Keeps the launcher out of the way while you play.</div>
                 </div>
                 <input type="checkbox" class="switch" data-setting="closeOnPlay" />
               </label>
               <label class="row">
                 <div>
                   <div class="row-title">Keep RecFlare up to date</div>
-                  <div class="row-sub">Patches install before the game starts.</div>
+                  <div class="row-sub">Installs RecFlare patch updates before the game starts.</div>
                 </div>
                 <input type="checkbox" class="switch" data-setting="autoUpdate" />
               </label>
@@ -239,10 +245,10 @@
               </div>
             </div>
 
-            <div class="panel" id="patches-panel">
-              <h2>Patches</h2>
+            <div class="panel" data-in="servers" id="patches-panel">
+              <h2>Game patches</h2>
               <p class="row-sub">
-                Play on another server, like one you run yourself. Pick which patch to use next to Play.
+                Launch the game under a different patch, for forks, dev servers, etc. Choose the patch above the Play button.
               </p>
               <div id="patch-rows"></div>
               <div class="btn-row">
@@ -250,11 +256,10 @@
               </div>
             </div>
 
-            <div class="panel" id="templates-panel">
+            <div class="panel" data-in="servers" id="templates-panel">
               <h2>Studio templates</h2>
               <p class="row-sub">
-                Build for another server. New projects ask which template to use; a project stays with the one
-                it was made from.
+                Create Studio projects from a different template, for forks, dev servers, etc. Choose the template on the Studio tab.
               </p>
               <div id="template-rows"></div>
               <div class="btn-row">
@@ -262,8 +267,8 @@
               </div>
             </div>
 
-            <div class="panel">
-              <h2>Diagnostics</h2>
+            <div class="panel" data-in="repair">
+              <h2>Game files</h2>
               <dl class="facts" id="facts"></dl>
               <div class="btn-row">
                 <button class="btn outline" id="verify"><span data-icon="refresh-cw"></span>Verify files</button>
@@ -273,23 +278,22 @@
               </div>
             </div>
 
-            <div class="panel" id="migrate-panel">
-              <h2>Migrations</h2>
+            <div class="panel" data-in="repair" id="migrate-panel">
+              <h2>Import from an older launcher</h2>
               <div class="row">
                 <div>
-                  <div class="row-title">Old RecFlare install</div>
-                  <div class="row-sub">Look again for the original RecFlare installer, the old Studio launcher and Studio projects.</div>
+                  <div class="row-title">Older installs</div>
+                  <div class="row-sub">Search for an older RecFlare install, Studio launcher, and Studio projects to import.</div>
                 </div>
                 <button class="btn outline" id="migrate-scan">
                   <span data-icon="refresh-cw"></span>Scan again
                 </button>
               </div>
               <ul class="migrate-log" id="migrate-log"></ul>
-              <p class="row-sub" id="migrate-empty">Nothing has been moved over yet.</p>
+              <p class="row-sub" id="migrate-empty">Nothing imported yet.</p>
             </div>
 
-            <div class="panel">
-              <h2>About</h2>
+            <div class="panel" data-in="about">
               <div class="row">
                 <div>
                   <div class="row-title">RecFlare Launcher</div>

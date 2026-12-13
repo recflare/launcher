@@ -2,7 +2,7 @@
 /**
  * Studio templates for other servers. A Studio project carries its own copy of the template it was
  * made from (the Studio packages, and ProjectSettings/RecRoomStudioPatch.ini with the server in it),
- * so nothing is switched when a project opens: a project belongs to its template.
+ * and opening it under another template changes only which server it is connected to (`attach`).
  *
  *   <userData>/studio-templates/<Name> Template/template.json   { name, server, files, addedAt }
  *   <userData>/studio-templates/<Name> Template/ProjectTemplate/  only for a template with its own files
@@ -107,10 +107,13 @@ function store(root) {
   function attach(project, id) {
     if (!path.isAbsolute(String(project ?? '')) || !fs.existsSync(path.join(project, 'ProjectSettings')))
       throw new Error('That folder is not a Studio project any more.');
-    if (fs.existsSync(path.join(project, 'Temp', 'UnityLockfile'))) throw new Error('Close the project in Unity first.');
+    const free = () => {
+      if (fs.existsSync(path.join(project, 'Temp', 'UnityLockfile'))) throw new Error('Close the project in Unity first.');
+    };
     const file = path.join(project, INI);
     const now = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     if (!id) {
+      free();
       fs.writeFileSync(file, repairText(now));
       fs.rmSync(path.join(project, MARK), { force: true });
       return;
@@ -118,7 +121,10 @@ function store(root) {
     const t = find(id);
     const own = t.files && path.join(filesOf(t), INI);
     const base = own && fs.existsSync(own) ? fs.readFileSync(own, 'utf8') : repairText(now);
-    fs.writeFileSync(file, t.server ? setServer(base, t.server) : base);
+    const next = t.server ? setServer(base, t.server) : base;
+    if (next === now && of(project)?.id === t.id) return; // already on it: an open project may stay open
+    free();
+    fs.writeFileSync(file, next);
     fs.mkdirSync(path.dirname(path.join(project, MARK)), { recursive: true });
     fs.writeFileSync(path.join(project, MARK), JSON.stringify({ id: t.id, name: t.name }, null, 2));
   }

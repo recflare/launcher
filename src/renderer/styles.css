@@ -1,13 +1,7 @@
 @font-face {
-  font-family: 'Bricolage Grotesque';
-  src: url('fonts/BricolageGrotesque.woff2') format('woff2');
-  font-weight: 200 800;
-  font-display: block;
-}
-@font-face {
-  font-family: 'Figtree';
-  src: url('fonts/Figtree.woff2') format('woff2');
-  font-weight: 300 900;
+  font-family: 'Inter';
+  src: url('fonts/Inter.woff2') format('woff2');
+  font-weight: 100 900;
   font-display: block;
 }
 
@@ -25,8 +19,8 @@
   --success: #35d07f;
   --danger: #ff6b5e;
   --scrim: #07080a;
-  --display: 'Bricolage Grotesque', system-ui, sans-serif;
-  --body: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Inter', system-ui, sans-serif;
+  --body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * {
@@ -928,24 +922,13 @@ body[data-view='play'] .stats {
   gap: 1.25rem;
 }
 .flare-logo {
-  display: flex;
-  align-items: flex-end;
-  gap: 1rem;
   margin: 0;
-  filter: drop-shadow(0 0.75rem 1.75rem rgb(0 0 0 / 55%));
+  line-height: 0;
 }
-.flare-mark {
-  width: 5.4rem;
-  height: 7.2rem;
-  flex: none;
-  background: var(--primary);
-  -webkit-mask: url('img/mark-large.png') center / contain no-repeat;
-  mask: url('img/mark-large.png') center / contain no-repeat;
-}
-.flare-word {
-  font: 800 6.5rem/0.8 var(--display);
-  letter-spacing: -0.055em;
-  color: #fff;
+.flare-logo img {
+  width: 13rem;
+  height: auto;
+  filter: drop-shadow(0 6px 24px rgb(0 0 0 / 35%));
 }
 .tagline {
   margin: 0;
@@ -1335,3 +1318,110 @@ select.input option {
   border: 0;
   border-top: 1px solid var(--border);
 }
+
+/* ---------- the Apple-style look: overrides the rules above ---------- */
+:root {
+  --bg: #111113;
+  --card: #1c1c1e;
+  --popover: #262628;
+  --muted: #2c2c2e;
+  --border: rgb(255 255 255 / 9%);
+  --text: #f5f5f7;
+  --text-muted: #a1a1a6;
+  --fill: rgb(255 255 255 / 9%);
+}
+/* Apple's continuous corner: superellipse(1.82) over 1.6x the radius; capsules stay round */
+.dock-panel, .panel, .hero-play, .hero-play .play-bg, .hero-studio, .stat, .strip, .modal, .room-art, .input,
+.dock-link, .project-icon, .toast, .carousel > *, .studio-step { corner-shape: superellipse(1.82); }
+body { font-size: 14px; }
+h1, h2 { letter-spacing: -0.015em; }
+h2, .block-head h2 { font-size: 1.15rem; font-weight: 600; }
+.dock { width: 15rem; padding: 10px 0 10px 10px; }
+.dock-panel { border-radius: 38px; }
+.brand-name { font-size: 1.05rem; font-weight: 700; }
+.dock-nav { gap: 2px; }
+.dock-link { padding: 0.5rem 0.75rem; border-radius: 16px; gap: 0.65rem; }
+.dock-link:hover { background: rgb(255 255 255 / 5%); }
+.dock-link[aria-current] { background: var(--muted); color: var(--text); font-weight: 600; }
+.dock-link[aria-current] svg { color: var(--primary); }
+.content { padding: 2.75rem 1.5rem 2rem; }
+.btn { border-radius: 999px; font-weight: 600; box-shadow: none; }
+.btn.outline, .btn.glass, .hero-play .btn.glass { background: var(--fill); border-color: transparent; }
+.btn.outline:hover, .btn.glass:hover { background: rgb(255 255 255 / 14%); }
+.hero-play .btn.glass { background: rgb(40 40 42 / 72%); backdrop-filter: blur(20px) saturate(1.6); }
+/* Play: one picture, one job */
+.hero-play { position: relative; display: flex; align-items: flex-end; min-height: min(30rem, 62vh); border-radius: 42px; overflow: hidden; background: var(--card); }
+.hero-play .play-bg { position: absolute; display: block; inset: 0; border-radius: inherit; }
+.hero-play .hero-body { position: relative; z-index: 1; width: 100%; padding: 2rem; }
+.hero-play .photo-credit { z-index: 1; top: 1.25rem; right: 1.5rem; bottom: auto; }
+.play-shade { background: linear-gradient(0deg, rgb(7 8 10 / 90%) 0%, rgb(7 8 10 / 55%) 35%, transparent 75%); }
+.hero-play .lead { font-size: 1rem; }
+.patch-pick .input { border-radius: 16px; background: rgb(40 40 42 / 72%); border-color: transparent; }
+.stats, .hero-play + .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0 0; padding: 0; background: none; box-shadow: none; border: 0; backdrop-filter: none; }
+.stat { align-items: center; padding: 1.1rem 1.25rem; border-radius: 34px; background: var(--card); }
+.stat [data-icon] svg { width: 1.25rem; height: 1.25rem; color: var(--text-muted); }
+.stat dd { font-size: 1.5rem; font-weight: 600; }
+.page-head { margin-bottom: 1.25rem; }
+.display.sm { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+.page-head + .block { margin-top: 0; }
+.room-art { border-radius: 26px; }
+.room-name { font-family: var(--body); font-weight: 600; }
+/* Settings */
+.segments { display: inline-flex; gap: 2px; margin-bottom: 1.25rem; padding: 3px; border-radius: 999px; background: var(--card); }
+.segments button { padding: 0.4rem 1rem; border: 0; border-radius: 999px; background: none; color: var(--text-muted); font-weight: 500; }
+.segments button[aria-selected='true'] { background: #5b5b60; color: #fff; }
+.panel.off { display: none; }
+.panel { max-width: 46rem; padding: 1.25rem 1.5rem; border-radius: 42px; background: var(--card); box-shadow: none; border: 0; }
+.row-title { font-weight: 500; }
+.input { border-radius: 16px; }
+.strip { border-radius: 34px; background: var(--card); box-shadow: none; border: 0; }
+.hero-studio { border-radius: 42px; min-height: 15rem; }
+.project-icon { border-radius: 16px; }
+.modal { border-radius: 40px; }
+.modal .row { gap: 1rem; }
+.view { gap: 1rem; align-content: start; }
+.view > .segments { justify-self: start; margin: 0 0 0.25rem; }
+.page-head { margin: 0; }
+.hero-play .hero-body { max-width: none; justify-items: start; gap: 0.85rem; margin: 0; }
+.stats, .hero-play + .stats { margin: 0; }
+.patch-pick { margin: 0.25rem 0; font-weight: 500; }
+.patch-pick .input { height: 2.25rem; background: rgb(40 40 42 / 72%); border-radius: 999px; corner-shape: round; }
+body[data-view='studio'] { background: var(--bg); }
+body[data-view='studio'] .window-controls { background: none; }
+body[data-view='studio'] .strip, body[data-view='studio'] .projects, body[data-view='studio'] .panel { background: var(--card); backdrop-filter: none; box-shadow: none; }
+.hero-studio { display: flex; align-items: center; min-height: 17rem; padding: 2rem; background: url('img/studio-bg.png') center / cover no-repeat; corner-shape: superellipse(1.82); overflow: hidden; }
+.hero-studio .hero-body { padding: 0; max-width: 24rem; }
+.studio-logo { width: 7.5rem; height: auto; }
+#projects { border-radius: 42px; corner-shape: superellipse(1.82); overflow: hidden; }
+.hero-studio { display: block; }
+.hero-studio .hero-body { position: static; margin: 0; padding: 0; text-align: left; justify-items: start; }
+.hero-studio .studio-logo { margin: 0; }
+.hero-studio .lead { max-width: 19rem; font-size: 1rem; }
+
+/* full-window pictures again, with the panels as glass over them */
+.dock { padding: 0; }
+.dock-panel { border-radius: 0 38px 38px 0; }
+body:is([data-view='play'], [data-view='studio']) .dock-panel,
+body[data-view='play'] .stat,
+body[data-view='studio'] :is(.strip, .projects, .panel) {
+  background: rgb(28 28 30 / 72%);
+  backdrop-filter: blur(28px) saturate(1.5);
+}
+.hero-play, .hero-studio { background: none; border-radius: 0; overflow: visible; }
+.hero-play .hero-body { padding: 0 0 1rem; }
+.hero-studio { padding: 0.5rem 0 1rem; min-height: 19rem; }
+.hero-play .photo-credit { top: 0; right: 0; }
+#view-play { gap: 1.75rem; }
+.play-shade {
+  background:
+    linear-gradient(90deg, rgb(7 8 10 / 62%) 0%, rgb(7 8 10 / 15%) 55%, transparent 100%),
+    linear-gradient(0deg, rgb(17 17 19 / 96%) 0%, rgb(17 17 19 / 72%) 32%, rgb(17 17 19 / 8%) 66%, transparent 100%);
+}
+body[data-view='studio'] { background: var(--bg) url('img/studio-bg.png') center / cover no-repeat; }
+/* player counts: one card */
+.stats, .hero-play + .stats { gap: 0; border-radius: 34px; corner-shape: superellipse(1.82); overflow: hidden; background: rgb(28 28 30 / 72%); backdrop-filter: blur(28px) saturate(1.5); }
+.stat, body[data-view='play'] .stat { justify-content: center; border-radius: 0; background: none; backdrop-filter: none; }
+.stat + .stat { box-shadow: none; }
+body:is([data-view='play'], [data-view='studio']) .dock-panel { background: var(--card); backdrop-filter: none; }
+#patch-rows .btn-row { flex-wrap: nowrap; flex: none; gap: 0.5rem; margin: 0; }
+#patch-rows .row { gap: 1.5rem; }

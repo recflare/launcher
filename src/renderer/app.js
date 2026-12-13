@@ -79,6 +79,13 @@
     b.addEventListener('click', () => show(b.dataset.view)),
   );
 
+  function showPane(name) {
+    document.querySelectorAll('[data-pane]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.pane === name)));
+    document.querySelectorAll('[data-in]').forEach((p) => p.classList.toggle('off', p.dataset.in !== name));
+  }
+  document.querySelectorAll('[data-pane]').forEach((b) => b.addEventListener('click', () => showPane(b.dataset.pane)));
+  showPane('general');
+
   const auth = api.auth ?? null;
   let account = null;
   let signIn = null;
@@ -171,7 +178,7 @@
       ? g.updateAvailable
         ? `A RecFlare update is ready${g.latestPatch ? ` (patch ${g.latestPatch})` : ''}.`
         : other
-          ? `Play starts the game with the ${other.name} patch.`
+          ? `Using the ${other.name} patch.`
           : 'RecFlare is installed and ready.'
       : "RecFlare isn't installed yet.";
     const facts = [
@@ -557,7 +564,7 @@
           return b;
         };
         const remove = async () => {
-          const yes = await confirmBox(`Remove ${p.name}?`, 'This deletes its folder. The game goes back to the RecFlare patch.', 'Remove', 'trash-2');
+          const yes = await confirmBox(`Remove ${p.name}?`, 'This deletes the patch and its folder. The game will use the RecFlare patch.', 'Remove', 'trash-2');
           if (!yes) return;
           await call('RecFlareLauncher.patchRemove', p.id).catch(() => {});
           await refreshGame();
@@ -569,7 +576,7 @@
             'div',
             '',
             el('div', 'row-title', p.name),
-            el('div', 'row-sub', p.recflare ? `Version ${g.patch}. The launcher keeps it up to date.` : 'Added by you. Updates leave it alone.'),
+            el('div', 'row-sub', p.recflare ? `Official patch, ${g.patch}. Updated by the launcher.` : 'Custom patch. Not changed by RecFlare updates.'),
           ),
           el(
             'div',
@@ -631,7 +638,7 @@
         field('Name', null, name),
         files,
         field('Server address (optional)', null, server),
-        ...(voice ? [field('Voice key (optional)', "Your server's public voice key. Blank keeps the one in the patch.", key)] : []),
+        ...(voice ? [field('Voice key (optional)', "The server's public RSA key. Leave empty to keep the one in the patch.", key)] : []),
       ),
       error,
       el('div', 'btn-row', ok, cancel),
@@ -658,12 +665,12 @@
       ...all.map((t) => {
         const remove = el('button', 'btn outline sm', icon('trash-2'), 'Remove');
         remove.addEventListener('click', async () => {
-          const yes = await confirmBox(`Remove ${t.name}?`, 'Projects made from it keep working: they have their own copy.', 'Remove', 'trash-2');
+          const yes = await confirmBox(`Remove ${t.name}?`, 'Existing projects are not affected.', 'Remove', 'trash-2');
           if (!yes) return;
           await call('RecFlareLauncher.studioTemplateRemove', t.id).catch((e) => toast(e.message, 'circle-alert'));
           await renderTemplates();
         });
-        const about = `${t.files ? 'Its own files' : "RecFlare's Studio files"}${t.server ? `, connected to ${t.server}` : ''}`;
+        const about = `${t.files ? 'Custom template' : 'RecFlare template'}${t.server ? `, server: ${t.server}` : ''}`;
         return el('div', 'row', el('div', '', el('div', 'row-title', t.name), el('div', 'row-sub', about)), remove);
       }),
     );
@@ -678,13 +685,13 @@
     $('patch-add').addEventListener('click', () =>
       addForm({
         title: 'Add a patch',
-        lead: 'A patch runs inside the game. Only add one from someone you trust.',
+        lead: 'Launch the game under a different patch, for forks, dev servers, etc. Only add patches you trust.',
         filesLabel: 'Patch files (optional)',
-        filesHint: 'Laid out like the game folder, asset bundles included. Blank starts from the RecFlare patch.',
+        filesHint: 'Select a folder or .zip with the same layout as the game folder. Leave empty to use a copy of the RecFlare patch.',
         voice: true,
         submit: async (o) => {
           await call('RecFlareLauncher.patchAdd', o);
-          toast(`${o.name.trim()} was added and picked on the RecFlare tab.`, 'check');
+          toast(`${o.name.trim()} added and selected.`, 'check');
           await refreshGame();
         },
       }),
@@ -692,12 +699,12 @@
     $('template-add').addEventListener('click', () =>
       addForm({
         title: 'Add a Studio template',
-        lead: 'A template runs code in Unity. Only add one from someone you trust.',
+        lead: 'Create Studio projects from a different template, for forks, dev servers, etc. Only add templates you trust.',
         filesLabel: 'Template files (optional)',
-        filesHint: "A Studio ProjectTemplate. Blank uses RecFlare's Studio files with your server.",
+        filesHint: "Select a ProjectTemplate folder or .zip. Leave empty to use the RecFlare template with your server address.",
         submit: async (o) => {
           await call('RecFlareLauncher.studioTemplateAdd', o);
-          toast(`${o.name.trim()} was added. New projects can use it.`, 'check');
+          toast(`${o.name.trim()} added.`, 'check');
           await renderTemplates();
         },
       }),

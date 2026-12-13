@@ -6,6 +6,7 @@
   const UNITY_GB = { '2021.3.29f1': 5.1, '2021.3.30f1': 5.1 };
   const UNITY_MARGIN_GB = 0.5;
   const LIST_KEY = 'recflare.studio.projects';
+  const TEMPLATE_KEY = 'recflare.studio.template';
 
   let RF;
   let call;
@@ -576,11 +577,13 @@
     const d = Math.round(h / 24);
     return `${d} day${d === 1 ? '' : 's'} ago`;
   }
-  async function openProject(dir) {
+  async function openProject(dir, name) {
     try {
+      if (!(await useTemplate(dir, name))) return;
       const unityEditorId = await call(RS + 'fetchUnityProjectUnityEditorId', { unityProjectDirPath: dir });
       await call(RS + 'openUnityProject', { unityEditorId, unityProjectDirPath: dir });
       remember(dir);
+      void loadTemplates();
       RF.toast('Opening the project in Unity…', 'box');
     } catch (e) {
       fail(
@@ -591,48 +594,49 @@
       );
     }
   }
-  // Someone's own Studio templates (Settings), and which one each project belongs to.
+  // Someone's own Studio templates (Settings), and which one each project was last opened with.
   let templates = [];
   let belongs = {};
   async function loadTemplates() {
     templates = await call('RecFlareLauncher.studioTemplates').catch(() => []);
     const dirs = [...projects().map((p) => p.path), ...(st.lastProject ? [st.lastProject] : [])];
     belongs = await call('RecFlareLauncher.studioProjectTemplates', dirs).catch(() => ({}));
+    renderTemplatePick();
     renderProjects();
   }
-  function templatePicker(value) {
-    const select = el('select', 'input');
-    const options = [['', 'RecFlare'], ...templates.map((t) => [t.id, t.name])];
-    if (value && !options.some(([id]) => id === value.id)) options.push([value.id, value.name]);
-    for (const [id, name] of options) {
-      const o = el('option', '', name);
-      o.value = id;
-      o.selected = id === (value?.id ?? '');
-      select.append(o);
-    }
-    return select;
+  /** The template picked on the Studio tab: an id, or '' for RecFlare's. */
+  function picked() {
+    const id = localStorage.getItem(TEMPLATE_KEY) ?? '';
+    return templates.some((t) => t.id === id) ? id : '';
   }
-  function projectTemplate(p) {
-    if (!templates.length && !belongs[p.path]) return [];
-    const select = templatePicker(belongs[p.path]);
-    select.setAttribute('aria-label', `Server for ${p.name}`);
-    select.addEventListener('change', async () => {
-      const name = select.selectedOptions[0].textContent;
+  function renderTemplatePick() {
+    $('template-pick').hidden = !templates.length;
+    $('template-select').replaceChildren(
+      ...[{ id: '', name: 'RecFlare' }, ...templates].map((t) => {
+        const o = el('option', '', t.name);
+        o.value = t.id;
+        o.selected = t.id === picked();
+        return o;
+      }),
+    );
+  }
+  /** Put a project under the picked template before it opens. False when the person backs out. */
+  async function useTemplate(dir, name) {
+    const id = picked();
+    const { [dir]: now } = await call('RecFlareLauncher.studioProjectTemplates', [dir]);
+    if (now && !templates.some((t) => t.id === now.id)) {
+      const next = templates.find((t) => t.id === id)?.name ?? 'RecFlare';
       const yes = await ask(
-        `Connect ${p.name} to ${name}?`,
-        `Studio will sign in and upload to ${name}. The project's files stay as they are, but rooms it is linked to live on the old server.`,
-        'Connect',
+        `Open ${name} with ${next}?`,
+        `This project uses the ${now.name} template, which was removed from the launcher. To go back to it later, you need to add it again.`,
+        'Open',
       );
-      if (yes)
-        await call('RecFlareLauncher.studioProjectUseTemplate', { project: p.path, id: select.value }).then(
-          () => RF.toast(`${p.name} now uses ${name}.`, 'check'),
-          (e) => fail(e.message),
-        );
-      await loadTemplates();
-    });
-    return [select];
+      if (!yes) return false;
+    }
+    if (id || now) await call('RecFlareLauncher.studioProjectUseTemplate', { project: dir, id });
+    return true;
   }
-  function ask(title, lead, okText, ...body) {
+  function ask(title, lead, okText) {
     return new Promise((resolve) => {
       const backdrop = el('div', 'modal-backdrop');
       const card = el('div', 'modal');
@@ -640,7 +644,7 @@
       card.setAttribute('aria-modal', 'true');
       const done = (v) => (backdrop.remove(), resolve(v));
       const actions = [button(okText, 'check', 'primary', () => done(true)), button('Cancel', 'x', 'ghost', () => done(false))];
-      card.append(el('h2', '', title), el('p', 'muted', lead), ...body, el('div', 'btn-row', ...actions));
+      card.append(el('h2', '', title), el('p', 'muted', lead), el('div', 'btn-row', ...actions));
       backdrop.append(card);
       document.body.append(backdrop);
     });
@@ -670,13 +674,19 @@
             '',
             el('div', 'project-name', p.name),
             el('div', 'project-sub', winPath(p.path)),
-            el('div', 'project-sub', p.openedAt ? `Opened ${ago(p.openedAt)}` : 'Your last Studio project'),
+            el(
+              'div',
+              'project-sub',
+              [
+                p.openedAt ? `Opened ${ago(p.openedAt)}` : 'Your last Studio project',
+                ...(templates.length || belongs[p.path] ? [`${belongs[p.path]?.name ?? 'RecFlare'} template`] : []),
+              ].join(' · '),
+            ),
           ),
           el(
             'div',
             'btn-row',
-            ...projectTemplate(p),
-            button('Open in Unity', 'external-link', 'primary sm', () => openProject(p.path)),
+            button('Open in Unity', 'external-link', 'primary sm', () => openProject(p.path, p.name)),
             button('Folder', 'folder-open', 'outline sm', () =>
               RF.api.openFolder(winPath(p.path)).catch((e) => fail(e.message)),
             ),
@@ -687,12 +697,7 @@
     );
   }
   async function newProject() {
-    let template = '';
-    if (templates.length) {
-      const select = templatePicker(null);
-      if (!(await ask('New project', 'Which server is this project for?', 'Choose a folder', select))) return;
-      template = select.value;
-    }
+    const template = picked();
     const { selectDirDialogResult: r } = await call(RS + 'displaySelectDirDialog', {
       selectDirDialogConfig: { title: 'Select Unity Project Directory', message: 'Select Unity Project Directory' },
     });
@@ -910,6 +915,7 @@
     status(false, 'Starting Studio…', '');
     $('studio-new').addEventListener('click', () => newProject());
     $('studio-add').addEventListener('click', () => addExisting());
+    $('template-select').addEventListener('change', () => localStorage.setItem(TEMPLATE_KEY, $('template-select').value));
     renderProjects();
     await selfUpdate();
     await resolveIds();
