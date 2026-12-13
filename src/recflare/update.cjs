@@ -50,6 +50,47 @@ async function latestRelease() {
 
 let busy = false;
 
+const SYSTEM = process.env.SystemRoot || 'C:\\Windows';
+const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+/** What installs the update once this launcher is gone, and opens the new one. */
+function helperScript({ log, pid, setup, dir, exe }) {
+  return [
+    `$ErrorActionPreference='Continue'`,
+    `function L($m){try{Add-Content -LiteralPath ${quote(log)} -Value ("[{0}] {1}" -f (Get-Date -Format o),$m)}catch{}}`,
+    `L 'helper start'`,
+    `try{Stop-Process -Name 'RecFlare.Updater' -Force -ErrorAction SilentlyContinue}catch{}`,
+    `try{Wait-Process -Id ${pid} -Timeout 30 -ErrorAction Stop}catch{L ('launcher pid: '+$_)}`,
+    // A lingering launcher process keeps app.asar locked (so the silent install can't replace it)
+    // AND holds the single-instance lock (so the relaunched copy just exits again). Waiting on the
+    // main pid alone missed helper/zombie processes, so force every one gone before installing.
+    `try{Get-Process -Name 'RecFlare Launcher' -ErrorAction SilentlyContinue|Stop-Process -Force -ErrorAction SilentlyContinue}catch{}`,
+    `Start-Sleep -Milliseconds 500`,
+    `$p=Start-Process -FilePath ${quote(setup)} -ArgumentList '/S',${quote('/D=' + dir)} -Wait -PassThru`,
+    `L ('installer exit '+$p.ExitCode)`,
+    `Start-Process -FilePath ${quote(exe)}`,
+    `L 'relaunched'`,
+  ].join('; ');
+}
+
+/**
+ * Run a PowerShell script that outlives this process. `start` gives it a console of its own:
+ * spawned directly with `detached`, powershell.exe has none and dies before its first line, which
+ * is why launchers up to 0.2.14 closed on update, installed nothing and never opened again.
+ */
+function runDetached(script) {
+  const ps = path.join(SYSTEM, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  const line = `start "" /min "${ps}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${encoded}`;
+  if (line.length > 8000) throw new Error('The update command is too long for Windows.');
+  spawn(path.join(SYSTEM, 'System32', 'cmd.exe'), ['/d', '/s', '/c', `"${line}"`], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    windowsVerbatimArguments: true,
+  }).unref();
+}
+
 function register(handle) {
   handle('launcherVersion', () => ({ version: currentVersion(), canSelfUpdate: canSelfUpdate() }));
 
@@ -100,44 +141,18 @@ function register(handle) {
       send({ downloading: false, installing: true });
 
       const exe = app.getPath('exe');
-      const system = process.env.SystemRoot || 'C:\\Windows';
       if (canSelfUpdate()) {
         // An installed copy upgrades itself in place. The silent installer refuses to run while the
         // launcher or its updater is still running (and would abort), and the single-instance lock
         // means a relaunch fired too early just exits again — so nothing reopens. Hand it to a detached
         // PowerShell helper that first stops the updater and waits for THIS process to fully exit, then
         // runs the setup silently and opens the new launcher.
-        const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-        const ps = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
         const log = path.join(app.getPath('userData'), 'update-helper.log');
-        const script = [
-          `$ErrorActionPreference='Continue'`,
-          `function L($m){try{Add-Content -LiteralPath ${q(log)} -Value ("[{0}] {1}" -f (Get-Date -Format o),$m)}catch{}}`,
-          `L 'helper start'`,
-          `try{Stop-Process -Name 'RecFlare.Updater' -Force -ErrorAction SilentlyContinue}catch{}`,
-          `try{Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction Stop}catch{L ('launcher pid still running: '+$_)}`,
-          // A lingering launcher process keeps app.asar locked (so the silent install can't
-          // replace it) AND holds the single-instance lock (so the relaunched copy just exits
-          // again) — the two ways an update looks like it "did nothing / never reopened".
-          // Waiting on the main pid alone missed helper/zombie processes, so force every
-          // launcher process gone before installing.
-          `try{Get-Process -Name 'RecFlare Launcher' -ErrorAction SilentlyContinue|Stop-Process -Force -ErrorAction SilentlyContinue}catch{}`,
-          `Start-Sleep -Milliseconds 500`,
-          `$p=Start-Process -FilePath ${q(file)} -ArgumentList '/S',${q('/D=' + installDir())} -Wait -PassThru`,
-          `L ('installer exit '+$p.ExitCode)`,
-          `Start-Process -FilePath ${q(exe)}`,
-          `L 'relaunched'`,
-        ].join('; ');
-        spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        }).unref();
+        runDetached(helperScript({ log, pid: process.pid, setup: file, dir: installDir(), exe }));
       } else {
         // A portable or dev copy has no install to upgrade, so just run the setup normally; it sets up a
         // proper, self-updating install and relaunches itself, and this copy steps aside.
-        const cmd = path.join(system, 'System32', 'cmd.exe');
-        spawn(cmd, ['/d', '/s', '/c', `start "" "${file}"`], {
+        spawn(path.join(SYSTEM, 'System32', 'cmd.exe'), ['/d', '/s', '/c', `start "" "${file}"`], {
           detached: true,
           stdio: 'ignore',
           windowsHide: true,
@@ -151,4 +166,4 @@ function register(handle) {
   });
 }
 
-module.exports = { register, currentVersion, newer };
+module.exports = { register, currentVersion, newer, helperScript, runDetached };
