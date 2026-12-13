@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, dialog, shell } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -7,6 +7,8 @@ const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const patches = require('./patches.cjs');
+const listProcesses = require('../platform/processes.cjs');
 
 const CLIENT = {
   url: 'https://s3.g.megas4.com/2koayuyiwxv4groxzwdbbxg43cwustavrkvfb/recflare/2026/client.zip',
@@ -88,9 +90,9 @@ function writeSettings(patch) {
 
 function isInstall(dir) {
   if (!dir) return false;
-  return ['RecRoom.exe', 'GameAssembly.dll', '2026patch.dll', 'RecRoomScreen.bat'].every((f) =>
-    fs.existsSync(path.join(dir, f)),
-  );
+  const has = (f) => fs.existsSync(path.join(dir, f));
+  // With extra patches, the patch files come and go: the patches folder says it is an install.
+  return has('RecRoom.exe') && has('GameAssembly.dll') && (patches.enabled(dir) || (has('2026patch.dll') && has('RecRoomScreen.bat')));
 }
 function readMarker(dir) {
   try {
@@ -163,15 +165,16 @@ async function extract(zip, dir) {
   await run(TAR, ['-xf', zip, '-C', dir], { cwd: dir });
 }
 
-async function latestPatch() {
+/** The newest RecFlare patch; `fallback` is what to answer when GitHub can't say. */
+async function latestPatch(fallback = PATCH_FALLBACK) {
   try {
     const res = await fetch(`https://api.github.com/repos/${PATCH_REPO}/releases/latest`, {
       headers: { accept: 'application/vnd.github+json' },
     });
     const tag = res.ok ? (await res.json()).tag_name : null;
-    return /^v\d+\.\d+\.\d+$/.test(tag ?? '') ? tag : PATCH_FALLBACK;
+    return /^v\d+\.\d+\.\d+$/.test(tag ?? '') ? tag : fallback;
   } catch {
-    return PATCH_FALLBACK;
+    return fallback;
   }
 }
 
@@ -188,7 +191,9 @@ function writePatchIni(dir) {
 }
 
 async function installPatch(dir) {
-  const version = await latestPatch();
+  if (patches.enabled(dir)) await gameMustBeClosed();
+  // without an answer from GitHub, the patch that is there: never an older one
+  const version = await latestPatch(readMarker(dir).patch ?? PATCH_FALLBACK);
   const zip = path.join(dir, `RecFlare-2026Patch-${version}.zip`);
   await download(
     `https://github.com/${PATCH_REPO}/releases/download/${version}/2026Patch-${version}-x64.zip`,
@@ -198,7 +203,15 @@ async function installPatch(dir) {
   progress('Installing the RecFlare patch');
   try {
     if (!fs.existsSync(zip)) throw Object.assign(new Error('patch file removed'), { blocked: true });
-    await extract(zip, dir);
+    // With extra patches RecFlare's has a folder of its own, and the others are left alone.
+    const own = patches.enabled(dir);
+    const target = own ? patches.stagingDir(dir) : dir;
+    const files = (await run(TAR, ['-tf', zip])).split(/\r?\n/).filter((f) => f && !f.endsWith('/'));
+    await extract(zip, target);
+    fs.writeFileSync(path.join(target, 'steam_appid.txt'), '480');
+    patches.setIni(path.join(target, patches.INI), PATCH_INI);
+    if (own) patches.updateRecFlare(dir, target);
+    writeMarker(dir, { patch: version, patchFiles: files, patchedAt: new Date().toISOString() });
   } catch (error) {
     const text = `${error?.message ?? ''} ${error?.stderr ?? ''}`;
     if (error?.blocked || /virus|potentially unwanted|ENOENT|EPERM|EACCES|Operation did not complete|Error opening archive|Failed to open|Cannot open|cannot be opened|Truncated/i.test(text))
@@ -213,9 +226,6 @@ async function installPatch(dir) {
   } finally {
     fs.rmSync(zip, { force: true });
   }
-  fs.writeFileSync(path.join(dir, 'steam_appid.txt'), '480');
-  writePatchIni(dir);
-  writeMarker(dir, { patch: version, patchedAt: new Date().toISOString() });
   return version;
 }
 
@@ -293,8 +303,34 @@ async function status() {
     installed: !!dir,
     folder: dir ?? s.folder ?? defaultDir(),
     patch: dir ? readMarker(dir).patch ?? null : null,
+    patches: dir ? patches.list(dir) : [],
+    selectedPatch: dir ? selectedPatch(dir) : null,
     running: task?.kind ?? null,
   };
+}
+
+/** The patch Play uses; null until a second one was added. One that is gone falls back to RecFlare's. */
+function selectedPatch(dir) {
+  const all = patches.list(dir);
+  if (!all.length) return null;
+  return (all.find((p) => p.id === readSettings().selectedPatch) ?? all.find((p) => p.recflare) ?? all[0]).id;
+}
+function installed() {
+  const { folder } = readSettings();
+  if (!folder || !isInstall(folder)) throw new Error('RecFlare is not installed.');
+  return folder;
+}
+/** Files of a running game are locked: say so instead of failing halfway through a switch. */
+async function gameMustBeClosed() {
+  const running = await listProcesses().catch(() => []);
+  if (running.some((p) => /^rec_?room(_release)?\.exe$/i.test(p.name)))
+    throw new Error('Close the game first. Its patch can only be changed while it is closed.');
+}
+/** Put the chosen patch over the game, if it isn't there already. */
+async function usePatch(dir, id) {
+  if (!id || !patches.needsApply(dir, id)) return;
+  await gameMustBeClosed();
+  patches.apply(dir, id);
 }
 
 const av = require('./av.cjs');
@@ -367,6 +403,8 @@ function register(handle) {
     job('install', async () => {
       const dir = path.resolve(String(folder || defaultDir()));
       fs.mkdirSync(dir, { recursive: true });
+      // installing over a folder that has extra patches: the game's own files go back first
+      if (patches.enabled(dir)) patches.takeOff(dir);
       if (source === 'steam') await fromSteam(dir, String(username ?? '').trim());
       else await fromMirror(dir);
       await installPatch(dir);
@@ -389,19 +427,59 @@ function register(handle) {
     const { folder } = readSettings();
     if (!folder || !isInstall(folder)) return null;
     const installed = readMarker(folder).patch ?? null;
-    const latest = await latestPatch();
-    return { installed, latest, updateAvailable: installed !== latest };
+    const latest = await latestPatch(null);
+    return { installed, latest, updateAvailable: !!latest && installed !== latest };
   });
 
   handle('gameNeedsPatch', async () => {
     const { folder } = readSettings();
     if (!folder || !isInstall(folder)) return false;
-    return readMarker(folder).patch !== (await latestPatch());
+    // someone else's patch is what starts: RecFlare's can wait for the Update button
+    const chosen = selectedPatch(folder);
+    if (chosen && chosen !== patches.RECFLARE) return false;
+    const latest = await latestPatch(null);
+    return !!latest && readMarker(folder).patch !== latest;
   });
 
-  handle('gamePlay', (_e, { vr } = {}) => {
-    const { folder } = readSettings();
-    if (!isInstall(folder)) throw new Error('RecFlare is not installed.');
+  handle('patchSelect', (_e, id) => {
+    const folder = installed();
+    if (!patches.list(folder).some((p) => p.id === id)) throw new Error('That patch is not there any more.');
+    writeSettings({ selectedPatch: id });
+    return status();
+  });
+  handle('patchAdd', (_e, options = {}) =>
+    job('patch', async () => {
+      const folder = installed();
+      progress('Adding the patch');
+      patches.folderName(options.name); // a bad name fails before anything moves
+      patches.setup(folder, readMarker(folder).patchFiles);
+      const added = await patches.add(folder, options, extract);
+      writeSettings({ selectedPatch: added.id });
+      return added;
+    }),
+  );
+  handle('patchRemove', (_e, id) =>
+    job('patch', async () => {
+      const folder = installed();
+      if (patches.list(folder).find((p) => p.id === id)?.active) await gameMustBeClosed();
+      patches.remove(folder, id);
+    }),
+  );
+  handle('patchOpenFolder', (_e, id) => shell.openPath(patches.folderOf(installed(), id)));
+  handle('patchOpenSettings', (_e, id) => shell.openPath(path.join(patches.folderOf(installed(), id), patches.INI)));
+  handle('pickZip', async (event, title) => {
+    const { filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: String(title ?? 'Choose a .zip file'),
+      properties: ['openFile'],
+      filters: [{ name: 'Zip file', extensions: ['zip'] }],
+    });
+    return filePaths[0] ?? null;
+  });
+
+  handle('gamePlay', async (_e, { vr } = {}) => {
+    const folder = installed();
+    if (task) throw new Error('Something is already running.');
+    await usePatch(folder, selectedPatch(folder));
     const bat = vr ? 'RecRoomVR.bat' : 'RecRoomScreen.bat';
     const child = spawn(path.join(SYSTEM, 'System32', 'cmd.exe'), ['/d', '/c', bat], {
       cwd: folder,
@@ -469,4 +547,4 @@ function register(handle) {
   });
 }
 
-module.exports = { register, oldInstall, isInstall };
+module.exports = { register, oldInstall, isInstall, extract };

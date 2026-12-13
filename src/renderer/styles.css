@@ -1246,6 +1246,44 @@ body[data-view='play'] .stats {
   margin-top: 0.5rem;
 }
 
+.patch-pick[hidden] {
+  display: none;
+}
+.patch-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+  font-weight: 600;
+}
+.patch-pick .input,
+.project .input {
+  flex: none;
+  width: auto;
+  min-width: 9rem;
+  max-width: 18rem;
+}
+select.input option {
+  background: var(--popover);
+  color: var(--text);
+}
+.form {
+  display: grid;
+  gap: 0.9rem;
+}
+.form label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.form .input {
+  width: 100%;
+  min-width: 0;
+}
+.form .row-sub {
+  font-weight: 400;
+}
+
 .migrate-log {
   display: grid;
   gap: 0.4rem;

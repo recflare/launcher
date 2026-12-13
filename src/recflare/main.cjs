@@ -260,6 +260,41 @@ const game = require('./game.cjs');
 game.register(handle);
 require('./update.cjs').register(handle);
 
+const templates = require('./templates.cjs').store(path.join(app.getPath('userData'), 'studio-templates'));
+handle('studioTemplates', () => templates.list());
+handle('studioTemplateAdd', (_event, options) => templates.add(options, game.extract));
+handle('studioTemplateRemove', (_event, id) => templates.remove(id));
+handle('studioProjectTemplates', (_event, dirs) =>
+  Object.fromEntries((Array.isArray(dirs) ? dirs : []).map((dir) => [dir, templates.of(dir)])),
+);
+handle('studioProjectUseTemplate', (_event, { project, id } = {}) => templates.attach(project, id || null));
+/** New project from someone's own template. RecFlare's own goes through createUnityProjectFromRecRoomStudioTemplate. */
+handle('studioCreateProject', async (_event, { id, appId, appBranchId, project } = {}) => {
+  const template = templates.find(id);
+  const target = path.resolve(String(project ?? ''));
+  if (fs.existsSync(target) && (!fs.statSync(target).isDirectory() || fs.readdirSync(target).length))
+    throw new Error('Choose a new or empty folder for the project. Existing files will not be overwritten.');
+  let source = templates.filesOf(template);
+  if (!source) {
+    const state = await require('../launcher/$').__.PatchKitLauncher2.fetchAppBranchInternalState({ appId, appBranchId });
+    if (state.installedVersionId === undefined) throw new Error('Install RecFlare Studio first: this template is based on it.');
+    source = path.resolve(state.rootDirState.path, 'RecRoomStudio', 'ProjectTemplate');
+    await require('@recovered/policy').validateTemplate(source, state.installedVersionId, appId);
+  }
+  const { fetchUnityProjectUnityEditorId } = require('../launcher/fetch-unity-project-unity-editor-id.js');
+  const { fetchUnityEditorExePath } = require('../launcher/fetch-unity-editor-exe-path.js');
+  const unityEditorId = await fetchUnityProjectUnityEditorId({ unityProjectDirPath: source });
+  if ((await fetchUnityEditorExePath({ unityEditorId })) === undefined)
+    throw new Error(`This template needs Unity ${unityEditorId?.version ?? '(another version)'}. Install it in Unity Hub, then try again.`);
+  await require('../launcher/make-sure-that-unity-hub-process-doesnt-exist.js').makeSureThatUnityHubProcessDoesntExist();
+  await fs.promises.cp(source, target, { recursive: true });
+  const packages = path.join(target, 'ProjectSettings', 'Packages', 'com.recroom.studio');
+  fs.mkdirSync(packages, { recursive: true });
+  fs.writeFileSync(path.join(packages, 'BranchId.txt'), String(appBranchId));
+  templates.attach(target, template.id);
+  await require('../launcher/open-unity-project.js').openUnityProject({ unityEditorId, unityProjectDirPath: target });
+});
+
 const STUDIO_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RecRoomStudioSourceLauncher';
 const REG = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
 

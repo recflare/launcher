@@ -591,6 +591,60 @@
       );
     }
   }
+  // Someone's own Studio templates (Settings), and which one each project belongs to.
+  let templates = [];
+  let belongs = {};
+  async function loadTemplates() {
+    templates = await call('RecFlareLauncher.studioTemplates').catch(() => []);
+    const dirs = [...projects().map((p) => p.path), ...(st.lastProject ? [st.lastProject] : [])];
+    belongs = await call('RecFlareLauncher.studioProjectTemplates', dirs).catch(() => ({}));
+    renderProjects();
+  }
+  function templatePicker(value) {
+    const select = el('select', 'input');
+    const options = [['', 'RecFlare'], ...templates.map((t) => [t.id, t.name])];
+    if (value && !options.some(([id]) => id === value.id)) options.push([value.id, value.name]);
+    for (const [id, name] of options) {
+      const o = el('option', '', name);
+      o.value = id;
+      o.selected = id === (value?.id ?? '');
+      select.append(o);
+    }
+    return select;
+  }
+  function projectTemplate(p) {
+    if (!templates.length && !belongs[p.path]) return [];
+    const select = templatePicker(belongs[p.path]);
+    select.setAttribute('aria-label', `Server for ${p.name}`);
+    select.addEventListener('change', async () => {
+      const name = select.selectedOptions[0].textContent;
+      const yes = await ask(
+        `Connect ${p.name} to ${name}?`,
+        `Studio will sign in and upload to ${name}. The project's files stay as they are, but rooms it is linked to live on the old server.`,
+        'Connect',
+      );
+      if (yes)
+        await call('RecFlareLauncher.studioProjectUseTemplate', { project: p.path, id: select.value }).then(
+          () => RF.toast(`${p.name} now uses ${name}.`, 'check'),
+          (e) => fail(e.message),
+        );
+      await loadTemplates();
+    });
+    return [select];
+  }
+  function ask(title, lead, okText, ...body) {
+    return new Promise((resolve) => {
+      const backdrop = el('div', 'modal-backdrop');
+      const card = el('div', 'modal');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      const done = (v) => (backdrop.remove(), resolve(v));
+      const actions = [button(okText, 'check', 'primary', () => done(true)), button('Cancel', 'x', 'ghost', () => done(false))];
+      card.append(el('h2', '', title), el('p', 'muted', lead), ...body, el('div', 'btn-row', ...actions));
+      backdrop.append(card);
+      document.body.append(backdrop);
+    });
+  }
   function renderProjects() {
     const list = projects();
     if (st.lastProject && !list.some((p) => p.path === st.lastProject))
@@ -621,6 +675,7 @@
           el(
             'div',
             'btn-row',
+            ...projectTemplate(p),
             button('Open in Unity', 'external-link', 'primary sm', () => openProject(p.path)),
             button('Folder', 'folder-open', 'outline sm', () =>
               RF.api.openFolder(winPath(p.path)).catch((e) => fail(e.message)),
@@ -632,21 +687,31 @@
     );
   }
   async function newProject() {
+    let template = '';
+    if (templates.length) {
+      const select = templatePicker(null);
+      if (!(await ask('New project', 'Which server is this project for?', 'Choose a folder', select))) return;
+      template = select.value;
+    }
     const { selectDirDialogResult: r } = await call(RS + 'displaySelectDirDialog', {
       selectDirDialogConfig: { title: 'Select Unity Project Directory', message: 'Select Unity Project Directory' },
     });
     if (r?.dirPath === undefined) return;
     RF.toast('Creating the Unity project…', 'folder-plus');
     try {
-      const unityEditorId = await call(RS + 'fetchRecRoomStudioTemplateUnityEditorId', ids());
-      await call(RS + 'createUnityProjectFromRecRoomStudioTemplate', {
-        ...ids(),
-        unityEditorId,
-        unityProjectDirPath: r.dirPath,
-      });
+      if (template) await call('RecFlareLauncher.studioCreateProject', { ...ids(), id: template, project: r.dirPath });
+      else {
+        const unityEditorId = await call(RS + 'fetchRecRoomStudioTemplateUnityEditorId', ids());
+        await call(RS + 'createUnityProjectFromRecRoomStudioTemplate', {
+          ...ids(),
+          unityEditorId,
+          unityProjectDirPath: r.dirPath,
+        });
+      }
       st.lastProject = r.dirPath;
       remember(r.dirPath);
       RF.toast('Project created. Unity is opening it.', 'check');
+      void loadTemplates();
     } catch (e) {
       fail(
         e?.message ||
@@ -905,5 +970,5 @@
     }
   }
 
-  window.RFStudio = { start, importProjects, knownProjects, needsTemplate, adoptTemplate, checkNow };
+  window.RFStudio = { templatesChanged: () => void loadTemplates(), start, importProjects, knownProjects, needsTemplate, adoptTemplate, checkNow };
 })();

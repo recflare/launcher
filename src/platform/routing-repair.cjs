@@ -82,6 +82,8 @@ function projectConfig(project) {
   if (typeof project !== 'string' || !path.isAbsolute(project)) return undefined;
   if (['projecttemplate','projecttemplates'].includes(path.basename(project).toLowerCase())) return undefined;
   if (!fs.existsSync(path.join(project, 'ProjectSettings'))) return undefined;
+  // made from someone's own Studio template: its server is on purpose (src/recflare/templates.cjs)
+  if (fs.existsSync(path.join(project, 'ProjectSettings/Packages/com.recroom.studio/LauncherTemplate.json'))) return undefined;
   if (fs.existsSync(path.join(project, 'Temp/UnityLockfile')))
     throw Object.assign(new Error('Close Unity before repairing Studio routing.'), {code:'PROJECT_OPEN'});
   return path.join(project, 'ProjectSettings/RecRoomStudioPatch.ini');

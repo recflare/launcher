@@ -90,6 +90,10 @@
                   <span class="flare-word">RecFlare</span>
                 </h1>
                 <p class="lead" id="game-line"></p>
+                <label class="patch-pick" id="patch-pick" hidden>
+                  <span>Patch</span>
+                  <select class="input" id="patch-select"></select>
+                </label>
                 <div class="btn-row">
                   <button class="btn primary lg" id="play"><span data-icon="play"></span>Play</button>
                   <button class="btn glass lg" id="play-vr">
@@ -232,6 +236,29 @@
                 <button class="btn outline" id="av-add">
                   <span data-icon="shield"></span>Add exclusion
                 </button>
+              </div>
+            </div>
+
+            <div class="panel" id="patches-panel">
+              <h2>Patches</h2>
+              <p class="row-sub">
+                Play on another server, like one you run yourself. Pick which patch to use next to Play.
+              </p>
+              <div id="patch-rows"></div>
+              <div class="btn-row">
+                <button class="btn outline" id="patch-add"><span data-icon="plus"></span>Add a patch</button>
+              </div>
+            </div>
+
+            <div class="panel" id="templates-panel">
+              <h2>Studio templates</h2>
+              <p class="row-sub">
+                Build for another server. New projects ask which template to use; a project stays with the one
+                it was made from.
+              </p>
+              <div id="template-rows"></div>
+              <div class="btn-row">
+                <button class="btn outline" id="template-add"><span data-icon="plus"></span>Add a template</button>
               </div>
             </div>
 

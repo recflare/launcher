@@ -1,7 +1,7 @@
 {
   "name": "recflare-launcher",
   "productName": "RecFlare Launcher",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "private": true,
   "description": "RecFlare Launcher: play RecFlare and build with RecFlare Studio.",
   "license": "MIT",
@@ -19,7 +19,7 @@
     "check:source": "python scripts/check-source.py",
     "assets": "node scripts/assets.js",
     "start": "npm run package && node scripts/run.mjs",
-    "check": "node --check src/renderer/app.js && node --check src/renderer/studio.js && node --check src/recflare/main.cjs && node --check src/recflare/game.cjs && node --check src/recflare/update.cjs"
+    "check": "node --check src/renderer/app.js && node --check src/renderer/studio.js && node --check src/recflare/main.cjs && node --check src/recflare/game.cjs && node --check src/recflare/patches.cjs && node --check src/recflare/templates.cjs && node --check src/recflare/update.cjs"
   },
   "engines": {
     "node": ">=22.12"
