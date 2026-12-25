@@ -21,7 +21,7 @@ exports.createUnityProjectFromRecRoomStudioTemplate = _1.__.declareManagedFunc()
         (!_1.__.$fs.statSync(unityProjectDirPath).isDirectory() || _1.__.$fs.readdirSync(unityProjectDirPath).length !== 0)) {
         throw new Error("Choose a new or empty directory for the project. Existing project files will not be overwritten.");
     }
-    await require("@recovered/policy").validateTemplate(recRoomStudioTemplateDirPath, appBranchInternalState.installedVersionId, appId);
+    await require("@recovered/policy").validateTemplate(recRoomStudioTemplateDirPath, appBranchInternalState.installedVersionId, async () => (await _1.__.PatchKitLauncher2.retrieveAppBranchInfo({ appId, appBranchId })).secret);
     await (0, make_sure_that_unity_hub_process_doesnt_exist_1.makeSureThatUnityHubProcessDoesntExist)();
     _1.__.$fs.cpSync(recRoomStudioTemplateDirPath, unityProjectDirPath, {
         recursive: true,

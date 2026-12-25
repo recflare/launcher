@@ -276,10 +276,15 @@ handle('studioCreateProject', async (_event, { id, appId, appBranchId, project }
     throw new Error('Choose a new or empty folder for the project. Existing files will not be overwritten.');
   let source = templates.filesOf(template);
   if (!source) {
-    const state = await require('../launcher/$').__.PatchKitLauncher2.fetchAppBranchInternalState({ appId, appBranchId });
+    const { PatchKitLauncher2 } = require('../launcher/$').__;
+    const state = await PatchKitLauncher2.fetchAppBranchInternalState({ appId, appBranchId });
     if (state.installedVersionId === undefined) throw new Error('Install RecFlare Studio first: this template is based on it.');
     source = path.resolve(state.rootDirState.path, 'RecRoomStudio', 'ProjectTemplate');
-    await require('@recovered/policy').validateTemplate(source, state.installedVersionId, appId);
+    await require('@recovered/policy').validateTemplate(
+      source,
+      state.installedVersionId,
+      async () => (await PatchKitLauncher2.retrieveAppBranchInfo({ appId, appBranchId })).secret,
+    );
   }
   const { fetchUnityProjectUnityEditorId } = require('../launcher/fetch-unity-project-unity-editor-id.js');
   const { fetchUnityEditorExePath } = require('../launcher/fetch-unity-editor-exe-path.js');

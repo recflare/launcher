@@ -44,16 +44,17 @@ test('a hosted release newer than the pinned list is checked against its distrib
  const requests=[];let files=[{path:'RecRoomStudio/ProjectTemplate/Packages/sdk.tgz',hash:f.policy.xxhash32(Buffer.from('new-sdk'),42),size:7}];
  const fetch=async url=>{requests.push(url);return {ok:true,status:200,json:async()=>({files})};};
  const hosted=load('src/policy.cjs',{},{process:{resourcesPath:f.resources,env:{LOCALAPPDATA:f.dir,RECROOM_STUDIO_PATCH_CONFIG:f.profile}},fetch,AbortSignal});
- await hosted.validateTemplate(source,172,f.app);
+ await hosted.validateTemplate(source,172,async()=>f.app);
  assert.deepEqual(requests,['https://studio.recflare.net/1/apps/fixture-app/versions/172/content_summary']);
  // Changed after install, missing from the summary, another app, or no distribution: refused.
  fs.writeFileSync(path.join(source,'Packages/sdk.tgz'),'changed-sdk');
- await assert.rejects(hosted.validateTemplate(source,172,f.app),/package changed/);
+ await assert.rejects(hosted.validateTemplate(source,172,async()=>f.app),/package changed/);
  files=[];fs.writeFileSync(path.join(source,'Packages/sdk.tgz'),'new-sdk');
- await assert.rejects(hosted.validateTemplate(source,172,f.app),/package changed/);
- await assert.rejects(hosted.validateTemplate(source,172,'other-app'),/not from the RecFlare distribution/);
+ await assert.rejects(hosted.validateTemplate(source,172,async()=>f.app),/package changed/);
+ await assert.rejects(hosted.validateTemplate(source,172,async()=>'other-app'),/not from the RecFlare distribution/);
  const offline=load('src/policy.cjs',{},{process:{resourcesPath:f.resources,env:{LOCALAPPDATA:f.dir,RECROOM_STUDIO_PATCH_CONFIG:f.profile}},fetch:async()=>({ok:false,status:404}),AbortSignal});
- await assert.rejects(offline.validateTemplate(source,172,f.app),/Could not check/);
+ await assert.rejects(offline.validateTemplate(source,172,async()=>f.app),/Could not check/);
+ await assert.rejects(hosted.validateTemplate(source,172,async()=>{throw new Error('offline');}),/Could not check.*offline/);
  // Pinned and older versions keep the built-in hashes and never ask the network.
  assert.throws(()=>offline.validateTemplate(source,171),/package changed/);
 });
@@ -85,6 +86,18 @@ test('project creation copies validated template and branch metadata before open
  fs.writeFileSync(path.join(template,'Packages/sdk.tgz'),'corrupt');
  await assert.rejects(fn({appId:'app',appBranchId:'branch',unityProjectDirPath:path.join(f.dir,'bad')}),/package changed/);
  assert.equal(fs.existsSync(path.join(f.dir,'bad')),false);
+});
+
+test('project creation checks a newer hosted template with the app secret, not the app id',async t=>{
+ const f=policy(t),template=path.join(f.dir,'app/RecRoomStudio/ProjectTemplate'),dest=path.join(f.dir,'project');
+ fs.mkdirSync(path.join(template,'Packages'),{recursive:true});fs.writeFileSync(path.join(template,'Packages/sdk.tgz'),'new-sdk');
+ const files=[{path:'RecRoomStudio/ProjectTemplate/Packages/sdk.tgz',hash:f.policy.xxhash32(Buffer.from('new-sdk'),42)}];
+ const hosted=load('src/policy.cjs',{},{process:{resourcesPath:f.resources,env:{LOCALAPPDATA:f.dir,RECROOM_STUDIO_PATCH_CONFIG:f.profile}},fetch:async()=>({ok:true,status:200,json:async()=>({files})}),AbortSignal});
+ const asked=[];const fw=framework({PatchKitLauncher2:{fetchAppBranchInternalState:async()=>({installedVersionId:173,rootDirState:{path:path.join(f.dir,'app')}}),retrieveAppBranchInfo:async args=>{asked.push(args);return {secret:f.app};}}});
+ const fn=load(launcher+'create-unity-project-from-recroom-studio-template.js',{'./$':fw,'@recovered/policy':hosted,'./make-sure-that-unity-hub-process-doesnt-exist':{makeSureThatUnityHubProcessDoesntExist:async()=>{}},'./open-unity-project':{openUnityProject:async()=>{}}}).createUnityProjectFromRecRoomStudioTemplate;
+ await fn({appId:'catalog-id',appBranchId:'branch',unityProjectDirPath:dest});
+ assert.equal(fs.readFileSync(path.join(dest,'Packages/sdk.tgz'),'utf8'),'new-sdk');
+ assert.equal(JSON.stringify(asked),JSON.stringify([{appId:'catalog-id',appBranchId:'branch'}]));
 });
 
 test('template metadata selects the pinned Unity editor revision',async t=>{

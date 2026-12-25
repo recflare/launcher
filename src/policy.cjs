@@ -83,17 +83,24 @@ function xxhash32(data, seed) {
 // A hosted release newer than this launcher's pinned list: the guarded files are checked against
 // the release's own content summary from the Studio distribution (the same catalog the template
 // was downloaded from), so a new template does not need a launcher release first.
-async function validateHostedTemplate(source, version, appId, info) {
-  if (!appId || crypto.createHash('sha256').update(String(appId)).digest('hex') !== info.installedAppSecretSha256)
+async function validateHostedTemplate(source, version, fetchAppSecret, info) {
+  const unchecked = error => new Error('Could not check RecFlare Studio template ' + version + ' against the Studio distribution (' + (error && error.message || error) + '). Check your connection and try again.');
+  let appSecret;
+  try {
+    appSecret = await fetchAppSecret();
+  } catch (error) {
+    throw unchecked(error);
+  }
+  if (!appSecret || crypto.createHash('sha256').update(String(appSecret)).digest('hex') !== info.installedAppSecretSha256)
     throw new Error('RecFlare Studio template ' + version + ' is not from the RecFlare distribution. Install or repair the Studio template before creating a project.');
-  const url = resourceUrl('1/apps/' + appId + '/versions/' + version + '/content_summary', 'https://api2.patchkit.net', 'PatchKitApiUrl');
+  const url = resourceUrl('1/apps/' + appSecret + '/versions/' + version + '/content_summary', 'https://api2.patchkit.net', 'PatchKitApiUrl');
   let summary;
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     summary = await response.json();
   } catch (error) {
-    throw new Error('Could not check RecFlare Studio template ' + version + ' against the Studio distribution (' + (error && error.message || error) + '). Check your connection and try again.');
+    throw unchecked(error);
   }
   const hashes = new Map((Array.isArray(summary && summary.files) ? summary.files : [])
     .filter(f => f && typeof f.path === 'string' && typeof f.hash === 'string')
@@ -106,11 +113,12 @@ async function validateHostedTemplate(source, version, appId, info) {
 }
 
 // Synchronous for the pinned releases; a Promise only for a hosted release newer than them.
-function validateTemplate(source, version, appId) {
+// `fetchAppSecret` gives the app branch's secret (not the catalog's app id, which is a different value).
+function validateTemplate(source, version, fetchAppSecret) {
   const info=manifest();
   const release=info.templateReleases?.find(r=>r.version===version);
   const newest=Math.max(info.distributionVersion || 0, ...(info.templateReleases || []).map(r => r.version));
-  if (!release && Number.isSafeInteger(version) && version > newest) return validateHostedTemplate(source, version, appId, info);
+  if (!release && Number.isSafeInteger(version) && version > newest) return validateHostedTemplate(source, version, fetchAppSecret, info);
   const files=release ? release.files : info.templateFiles;
   for (const target of files) {
     const hash = crypto.createHash('sha256').update(fs.readFileSync(templateFile(source, target.path))).digest('hex');
