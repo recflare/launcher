@@ -5,7 +5,8 @@ const root = path.join(__dirname, '..');
 const out = path.join(root, 'src', 'renderer');
 
 const fonts = [
-  ['@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', 'Inter.woff2'],
+  ['@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2', 'Figtree.woff2'],
+  ['@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2', 'BricolageGrotesque.woff2'],
 ];
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 for (const [from, to] of fonts)
